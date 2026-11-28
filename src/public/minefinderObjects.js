@@ -35,7 +35,7 @@ class Cell {
             .lineStyle(1, 0x111111, 0.35)
             .drawRect(0, 0, this.cellSize, this.cellSize)
             .endFill();
-    
+
         square.eventMode = 'static';
         square.on('mouseenter', function() {
             square.tint = 0x880808;
@@ -63,8 +63,8 @@ class Cell {
     /**
      * Takes in a cell's new value, then updates the cell's value and display properties
      * (cell color, text visibility, and text color).
-     * 
-     * @param {String} value 
+     *
+     * @param {String} value
      */
     updateCell(value){
         this.value = value;
@@ -108,9 +108,9 @@ class Cell {
                         break;
                     case "8":
                         this.textStyle.fill = 0x808080;
-                        break; 
+                        break;
                 }
-                break; 
+                break;
         }
 
         this.drawCell();
@@ -138,7 +138,7 @@ class MineTracker {
         this.displayText.anchor.set(0.5, 0.5);
         this.displayText.x = this.display.width/2;
         this.displayText.y = this.display.height/2;
-        
+
         this.container.addChild(this.display);
         this.display.addChild(this.displayText);
     }
@@ -158,7 +158,7 @@ class Timer {
             .lineStyle(1, 0x111111, 0.35)
             .drawRect(0, 0, width, height)
             .endFill();
-        
+
         this.gameTimerTextStyle = new PIXI.TextStyle({
             align: "center",
             fontFamily: "Courier New",
@@ -315,7 +315,7 @@ class Minefield {
         this.previousSecond = 0;
         this.gameTicker = this.createGameTicker();
         this.gameTicker.add(this.updateGameTicker, this);
-        
+
         this.initializeGame();
         this.createNewGame();
     }
@@ -342,7 +342,8 @@ class Minefield {
         if (this.currentMode != this.mode){
             // Clean up previous board and header, if already created
             this.app.stage.removeChildren();
-            this.app.renderer.resize(this.boardWidth + border*2, this.boardHeight + this.headerHeight + border*3);
+            if (this.header) this.header.headerContainer.destroy({ children: true });
+            this.app.renderer.resize(this.boardWidth + this.border*2, this.boardHeight + this.headerHeight + this.border*3);
             this.header = new Header(this.border, this.boardWidth, this.headerHeight);
             this.app.stage.addChild(this.header.headerContainer);
             this.currentMode = this.mode;
@@ -361,13 +362,17 @@ class Minefield {
 
     /**
      * Initializes the game board (this.board), which maps coordinates to Cell objects:
-     * this.board = {'0|0': Cell(), '15|15': Cell(), ...} 
-     * 
+     * this.board = {'0|0': Cell(), '15|15': Cell(), ...}
+     *
      * @param {Number} boardWidth   Number of cells along x-axis of game board
      * @param {Number} boardHeight  Number of cells along y-axis of game board
      * @param {Number} cellSize     Height and Width of one cell
      */
     createBoard() {
+        if (this.boardContainer) {
+            if (this.boardContainer.parent) this.boardContainer.parent.removeChild(this.boardContainer);
+            this.boardContainer.destroy({ children: true });
+        }
         this.boardContainer = new PIXI.Container();
         this.board = new Map;
         this.cellsRemaining = this.width * this.height - this.mines;
@@ -378,13 +383,13 @@ class Minefield {
         for (let x = 0; x < this.width; x += 1){
             for (let y = 0; y < this.height; y += 1){
                 let cellKey = this.getCellKeyString(x, y);
-                this.board.set(cellKey, 
+                this.board.set(cellKey,
                                new Cell(this.boardContainer, cellKey,
                                         x * this.cellSize, y * this.cellSize, this.cellSize));
             }
         }
-        this.boardContainer.x = border;
-        this.boardContainer.y = border + this.headerHeight + border;
+        this.boardContainer.x = this.border;
+        this.boardContainer.y = this.border + this.headerHeight + this.border;
         this.app.stage.addChild(this.boardContainer);
     }
 
@@ -431,21 +436,21 @@ class Minefield {
     }
 
     /**
-     * Flag a cell as potentially having a mine. A flagged cell cannot be revealed 
+     * Flag a cell as potentially having a mine. A flagged cell cannot be revealed
      * until it is unflagged.
-     * 
+     *
      * Returns True if a cell is flagged, False otherwise.
-     * 
-     * @param {Number} xCoord 
-     * @param {Number} yCoord 
-     * @returns 
+     *
+     * @param {Number} xCoord
+     * @param {Number} yCoord
+     * @returns
      */
     flagCell(xCoord, yCoord){
         if (this.gameOver){
             return false;
-        }        
+        }
         let cell = this.board.get(this.getCellKey(xCoord, yCoord));
-        if (cell.revealed){
+        if (!cell || cell.revealed){
             return false;
         }
         cell.toggleFlag();
@@ -471,9 +476,9 @@ class Minefield {
     /**
      * Only place mines after the player's first click. A player should never lose on
      * the first turn, unless the entire board is filled with mines.
-     * 
-     * @param {Number} xCoord 
-     * @param {Number} yCoord 
+     *
+     * @param {Number} xCoord
+     * @param {Number} yCoord
      * @returns
      */
     createMines(xCoord, yCoord){
@@ -508,12 +513,12 @@ class Minefield {
      * the lead player. Takes in a map containing the following:
      *   "safe": cell key for the guaranteed safe cell (in format '0|3')
      *   "mines": an array of cells with mines (in format ['0|2', '3|5', ...])
-     * 
-     * @param {Map} minePositions 
+     *
+     * @param {Map} minePositions
      */
     placeMines(minePositions){
         // Set value for all cells that should have mines
-        for (var i = 0; i < minePositions["mines"].length; i++){ 
+        for (var i = 0; i < minePositions["mines"].length; i++){
             this.board.get(minePositions["mines"][i]).value = "M";
         }
         // Start game timer and reveal cells starting from the location selected by the lead player
@@ -526,16 +531,20 @@ class Minefield {
     /**
      * Traverse the board and recursively reveal all adjacent cells that are blank.
      * Starts at a position specified by coordinates.
-     * 
-     * @param {Number} xCoord 
-     * @param {Number} yCoord 
-     * @returns 
+     *
+     * @param {Number} xCoord
+     * @param {Number} yCoord
+     * @returns
      */
     revealCellsFromCoordinates(xCoord, yCoord){
         if (this.gameOver){
             return;
         }
-        // Could refactor to generate mines when board is created. Then, if first click 
+        const cell = this.board.get(this.getCellKey(xCoord, yCoord));
+        if (!cell || cell.flagged || cell.revealed){
+            return;
+        }
+        // Could refactor to generate mines when board is created. Then, if first click
         // happens to be a mine, move the mine to some arbitrary empty cell (if available)
         if (!this.minesPlaced){
             this.createMines(xCoord, yCoord);
@@ -545,16 +554,15 @@ class Minefield {
                 this.gameTicker.start();
             }
         }
-        let cell = this.board.get(this.getCellKey(xCoord, yCoord));
         this.revealCells(cell);
     }
 
     /**
      * Traverse the board and recursively reveal all adjacent cells that are blank.
      * Starts from a specified cell.
-     * 
-     * @param {*} cell 
-     * @returns 
+     *
+     * @param {*} cell
+     * @returns
      */
     revealCells(cell){
         // If the cell is flagged or already revealed, do nothing
@@ -568,7 +576,7 @@ class Minefield {
             return;
         }
 
-        let directions = [[-1, -1], [-1, 0], [-1, 1], 
+        let directions = [[-1, -1], [-1, 0], [-1, 1],
                           [ 0, -1], [ 0, 1],
                           [ 1, -1], [ 1, 0], [ 1, 1]];
 
@@ -589,7 +597,7 @@ class Minefield {
                 let i = direction[0] + xCoord;
                 let j = direction[1] + yCoord;
                 // Check adjacent cells only if they're not out of bounds
-                if ((0 <= i) && (i < this.width) && 
+                if ((0 <= i) && (i < this.width) &&
                     (0 <= j) && (j < this.height) &&
                     this.board.get(this.getCellKeyString(i, j)).value == "M"){
                     adjacentMines += 1;
@@ -602,7 +610,7 @@ class Minefield {
                     let i = direction[0] + xCoord;
                     let j = direction[1] + yCoord;
                     // Only travel to cells that aren't out of bounds
-                    if ((0 <= i) && (i < this.width) && 
+                    if ((0 <= i) && (i < this.width) &&
                         (0 <= j) && (j < this.height)){
                         traversalHelper(this.getCellKeyString(i, j));
                     }
@@ -649,9 +657,9 @@ class Minefield {
     /**
      * Route clicks to the gameboard or header depending on click location.
      * Returns if game is started or not.
-     * 
-     * @param {*} xCoord 
-     * @param {*} yCoord 
+     *
+     * @param {*} xCoord
+     * @param {*} yCoord
      */
     routeClick(xCoord, yCoord, userMayControlGame){
         if (yCoord < (this.headerHeight + this.border * 2)){

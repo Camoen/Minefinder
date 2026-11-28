@@ -1,0 +1,142 @@
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { io } = require('socket.io-client');
+const { server, socketio } = require('../src/index');
+
+const clients = [];
+const start = new Promise(resolve => server.listen(0, resolve));
+
+after(async () => {
+  for (const client of clients) client.disconnect();
+  await new Promise(resolve => socketio.close(resolve));
+});
+
+async function connect() {
+  await start;
+  const client = io(`http://localhost:${server.address().port}`, { reconnection: false });
+  clients.push(client);
+  await event(client, 'connect');
+  return client;
+}
+
+function event(client, name) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error(`Timed out waiting for ${name}`)), 2000);
+    client.once(name, (...args) => { clearTimeout(timeout); resolve(args[0]); });
+  });
+}
+
+function playerUpdate(client, predicate) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      client.off('update-players-in-room', onUpdate);
+      reject(new Error('Timed out waiting for player update'));
+    }, 2000);
+    function onUpdate(players) {
+      if (!predicate(players)) return;
+      clearTimeout(timeout);
+      client.off('update-players-in-room', onUpdate);
+      resolve(players);
+    }
+    client.on('update-players-in-room', onUpdate);
+  });
+}
+
+async function register(client, name) {
+  const updated = event(client, 'update-room-list');
+  client.emit('user-created', name);
+  await updated;
+}
+
+async function join(client, room) {
+  const updated = event(client, 'update-players-in-room');
+  client.emit('user-joined-room', room, 'spoofed');
+  return updated;
+}
+
+test('serves the game and blocks duplicate usernames', async () => {
+  const first = await connect();
+  const second = await connect();
+  const response = await fetch(`http://localhost:${server.address().port}/`);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Minefinder|Select Mode/);
+  await register(first, 'same-name');
+  const rejection = event(second, 'username-rejected');
+  second.emit('user-created', 'same-name');
+  assert.match(await rejection, /unique/);
+  const error = event(second, 'room-error');
+  second.emit('room-created', 'unauthorized');
+  await error;
+});
+
+test('enforces room membership and leadership, cleans up on disconnect', async () => {
+  const leader = await connect();
+  const guest = await connect();
+  await register(leader, 'leader');
+  await register(guest, 'guest');
+  const list = event(leader, 'update-room-list');
+  leader.emit('room-created', 'test-room');
+  assert.deepEqual(await list, ['test-room']);
+  await join(leader, 'test-room');
+  let players = await join(guest, 'test-room');
+  assert.equal(players.leader.leader, true);
+  assert.equal(players.guest.leader, false);
+
+  guest.emit('game-board-reset', 'leader', 'test-room', 'expert');
+  guest.emit('game-cell-flagged', 'leader', 'test-room', -99);
+  const updated = event(guest, 'update-players-in-room');
+  leader.emit('game-board-reset', 'leader', 'test-room', 'intermediate');
+  players = await updated;
+  assert.equal(players.leader.mines, 0);
+  assert.equal(players.guest.mines, 0);
+
+  leader.emit('game-board-created', 'leader', 'test-room', { safe: '0|0', mines: ['0|0'] });
+  const rejected = event(leader, 'room-error');
+  leader.emit('room-created', 'test-room');
+  await rejected;
+
+  const mines = [];
+  for (let x = 0; x < 16 && mines.length < 40; x++) {
+    for (let y = 0; y < 16 && mines.length < 40; y++) {
+      if (x || y) mines.push(`${x}|${y}`);
+    }
+  }
+  const board = event(guest, 'update-game-board');
+  leader.emit('game-board-created', 'guest', 'test-room', { safe: '0|0', mines });
+  assert.equal((await board).mines.length, 40);
+
+  const spectator = await connect();
+  await register(spectator, 'late');
+  const notice = event(spectator, 'room-game-in-progress');
+  players = await join(spectator, 'test-room');
+  await notice;
+  assert.equal(players.late.spectator, true);
+  spectator.emit('game-finished', 'leader', 'test-room', true, 0, 1);
+  const finished = playerUpdate(guest, users => users.guest?.gameOver === true);
+  guest.emit('game-finished', 'leader', 'test-room', false, 4, '5');
+  players = await finished;
+  assert.equal(players.guest.gameOver, true);
+  assert.equal(players.leader.gameOver, undefined);
+  const winners = playerUpdate(guest, users => users.leader?.overallWinner !== undefined);
+  leader.emit('game-finished', 'leader', 'test-room', true, 2, '6');
+  const result = await winners;
+  assert.equal(result.leader.overallWinner, true);
+  assert.equal(result.guest.overallWinner, false);
+  assert.equal(result.late.overallWinner, undefined);
+
+  const restarted = playerUpdate(guest, users => users.late?.spectator === undefined);
+  leader.emit('game-board-reset', 'leader', 'test-room', 'beginner');
+  players = await restarted;
+  assert.equal(players.late.mines, 0);
+  assert.equal(players.guest.gameOver, undefined);
+
+  const promoted = event(guest, 'set-user-as-leader');
+  leader.disconnect();
+  await promoted;
+  const newList = event(guest, 'update-room-list');
+  guest.emit('user-left-room', 'test-room');
+  await newList;
+  const empty = event(spectator, 'update-room-list');
+  spectator.emit('user-left-room', 'test-room');
+  assert.deepEqual(await empty, []);
+});

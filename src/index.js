@@ -1,205 +1,178 @@
 const http = require('http');
 const express = require('express');
-const path = require('path')
+const path = require('path');
+const { Server } = require('socket.io');
+
 const app = express();
 const server = http.createServer(app);
-const { Server } = require("socket.io");
-const socketio = new Server(server);
-const PORT = process.env.PORT || 3000;
+const socketio = new Server(server, { maxHttpBufferSize: 100_000 });
+const rooms = new Map();
+const usernames = new Map();
+const modes = { beginner: [9, 9, 10], intermediate: [16, 16, 40], expert: [30, 16, 99] };
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('/', (req, res) => {
-  res.sendFile(__dirname + '/index.html');
-});
 
-var usernames = {};
-var rooms = {};
-
-
-function getUsersInRoom(roomName){
-  return Object.keys(rooms[roomName]["users"]);
+function validName(name) {
+  return typeof name === 'string' && name.trim() === name && name.length > 0 && name.length <= 40;
 }
 
-function setWinnerInRoom(roomName){
-  let usersInRoom = getUsersInRoom(roomName);
-  let winner = null;
-  let winnerMines = Number.POSITIVE_INFINITY;
-  let winnerTime = Number.POSITIVE_INFINITY;
-  let tiedWinners = new Set();
-  let losers = new Set();
+function roomList() {
+  socketio.emit('update-room-list', [...rooms.keys()]);
+}
 
-  for (var i = 0; i < usersInRoom.length; i++){ 
-    let curUser = usersInRoom[i];
-    let curUserVal = rooms[roomName]["users"][usersInRoom[i]];
-    if (curUserVal["mines"] == winnerMines && curUserVal["time"] == winnerTime){
-      tiedWinners.add(curUser);
-    } else if (curUserVal["mines"] < winnerMines || (curUserVal["mines"] == winnerMines && curUserVal["time"] < winnerTime)){
-      // If a user (1) has less mines remaining or (2) has the same number of mines but took less time, they win.
-      losers = new Set([...losers, ...tiedWinners]);
-      tiedWinners.clear();
-      winner = curUser;
-      winnerMines = curUserVal["mines"];
-      winnerTime = curUserVal["time"];
-      tiedWinners.add(curUser);
-    } else {
-      losers.add(curUser);
+function updatePlayers(room) {
+  socketio.to(room.channel).emit('update-players-in-room', room.users);
+  const players = Object.values(room.users).filter(user => !user.spectator);
+  if (!room.gameStarted || !players.length || !players.every(user => user.gameOver)) return;
+  const best = players.reduce((winner, user) =>
+    !winner || user.mines < winner.mines || (user.mines === winner.mines && user.time < winner.time)
+      ? user : winner, null);
+  for (const user of players) {
+    user.overallWinner = user.mines === best.mines && user.time === best.time;
+  }
+  socketio.to(room.channel).emit('update-players-in-room', room.users);
+}
+
+function removeFromRoom(socket) {
+  const room = rooms.get(socket.roomName);
+  if (!room) return;
+  socket.leave(room.channel);
+  delete room.users[socket.username];
+  if (!Object.keys(room.users).length) {
+    rooms.delete(socket.roomName);
+    roomList();
+  } else {
+    if (room.leader === socket.username) {
+      room.leader = Object.keys(room.users)[0];
+      room.users[room.leader].leader = true;
+      socketio.to(usernames.get(room.leader)).emit('set-user-as-leader');
     }
+    updatePlayers(room);
   }
-
-  tiedWinners.forEach((user) => {
-    rooms[roomName]["users"][user]["overallWinner"] = true;
-  })
-  losers.forEach((user) => {
-    rooms[roomName]["users"][user]["overallWinner"] = false;
-  })
-
-  for (var j = 0; j < usersInRoom.length; j++){ 
-    socketio.to(usernames[usersInRoom[j]]).emit('update-players-in-room', rooms[roomName]["users"]);
-  }
+  socket.roomName = null;
+  socket.emit('update-room-list', [...rooms.keys()]);
 }
 
-function updateAllPlayerStatusesInRoom(roomName){
-  let usersInRoom = getUsersInRoom(roomName);
-  let finishedGames = 0;
-  for (var i = 0; i < usersInRoom.length; i++){ 
-    socketio.to(usernames[usersInRoom[i]]).emit('update-players-in-room', rooms[roomName]["users"]);
-
-    // Track if each user has finished the game
-    let curUser = rooms[roomName]["users"][usersInRoom[i]];
-    if ("gameOver" in curUser && curUser["gameOver"] == true){
-      finishedGames += 1;
-    }
-  }
-  // If the game is over, decide the winner
-  if (finishedGames == usersInRoom.length){
-    setWinnerInRoom(roomName);
-  } 
+function currentRoom(socket, roomName) {
+  return socket.username && socket.roomName === roomName ? rooms.get(roomName) : null;
 }
 
-socketio.on('connection', (socket) => {
-  console.log('a user connected');
+function validBoard(positions, mode) {
+  if (!positions || !Array.isArray(positions.mines) || typeof positions.safe !== 'string') return false;
+  const [width, height, count] = modes[mode];
+  const validCell = key => {
+    if (typeof key !== 'string' || !/^(0|[1-9]\d*)\|(0|[1-9]\d*)$/.test(key)) return false;
+    const [x, y] = key.split('|').map(Number);
+    return x < width && y < height;
+  };
+  return validCell(positions.safe) && positions.mines.length === count &&
+    positions.mines.every(validCell) && !positions.mines.includes(positions.safe) &&
+    new Set(positions.mines).size === count;
+}
+
+socketio.on('connection', socket => {
   socket.on('disconnect', () => {
-    console.log(socket.username, ' disconnected');
-    delete usernames[socket.username];
+    removeFromRoom(socket);
+    if (socket.username && usernames.get(socket.username) === socket.id) usernames.delete(socket.username);
   });
 
-  socket.on('room-created', (roomName)=>{
-		rooms[roomName] = {};
-    rooms[roomName]["users"] = {};
-    rooms[roomName]["leader"] = null;
-    socketio.emit('update-room-list',  Object.keys(rooms));
-		console.log("Rooms: ", rooms);
-	});
-
-  socket.on('game-board-created', (username, roomName, minePositions)=>{
-    // Get all users in the room, then send minePositions to each user's socket
-    let usersInRoom = getUsersInRoom(roomName);
-    for (var i = 0; i < usersInRoom.length; i++){ 
-      rooms[roomName]["users"][usersInRoom[i]]["mines"] = minePositions["mines"].length;
-      if (usersInRoom[i] != username){
-        socketio.to(usernames[usersInRoom[i]]).emit('update-game-board', minePositions);
-      }
+  socket.on('user-created', username => {
+    if (!validName(username) || socket.username || usernames.has(username)) {
+      socket.emit('username-rejected', 'Choose a unique username (1–40 characters).');
+      return;
     }
-    updateAllPlayerStatusesInRoom(roomName);
-    rooms[roomName]["gameStarted"] = true;
-	});
-
-  socket.on('game-board-reset', (username, roomName, mode)=>{
-    // Get all users in the room, then reset all boards
-    let usersInRoom = getUsersInRoom(roomName);
-    for (var i = 0; i < usersInRoom.length; i++){ 
-      // Reset game status for all users, but maintain leader status
-      let userLeaderStatus = rooms[roomName]["users"][usersInRoom[i]]["leader"];
-      rooms[roomName]["users"][usersInRoom[i]] = {};
-      rooms[roomName]["users"][usersInRoom[i]]["mines"] = 0;
-      rooms[roomName]["users"][usersInRoom[i]]["leader"] = userLeaderStatus;
-
-      // Reset board for all users except lead player (already has reset board)
-      if (usersInRoom[i] != username){
-        socketio.to(usernames[usersInRoom[i]]).emit('reset-game-board', mode);
-      }
-      // TODO [Optional]: Can be more efficient by resetting all player mine counts to 0 on client side when game is reset
-      updateAllPlayerStatusesInRoom(roomName);
-      rooms[roomName]["gameStarted"] = false;
-    }
-	});
-
-  socket.on('game-cell-flagged', (username, roomName, minesRemaining)=>{
-    rooms[roomName]["users"][username]["mines"] = minesRemaining;
-    updateAllPlayerStatusesInRoom(roomName);
+    socket.username = username;
+    usernames.set(username, socket.id);
+    socket.emit('update-room-list', [...rooms.keys()]);
   });
 
-  socket.on('game-finished', (username, roomName, gameWon, minesRemaining, time)=>{
-    rooms[roomName]["users"][username]["gameOver"] = true;
-    rooms[roomName]["users"][username]["gameWon"] = gameWon;
-    rooms[roomName]["users"][username]["mines"] = minesRemaining;
-    rooms[roomName]["users"][username]["time"] = time;
-    updateAllPlayerStatusesInRoom(roomName);
+  socket.on('user-deleted', () => {
+    removeFromRoom(socket);
+    if (socket.username) usernames.delete(socket.username);
+    socket.username = null;
   });
 
-  socket.on('user-created', (username)=>{
-		socket.username = username;
-		usernames[username] = socket.id;
-    socketio.to(socket.id).emit('update-room-list',  Object.keys(rooms));
-    console.log("rooms: ", rooms);
-		console.log("Users: ", usernames);
-	});
-
-  socket.on('user-deleted', (username)=>{
-		delete usernames[socket.username];
-		console.log("Users: ", usernames);
-	});
-
-  socket.on('user-joined-room', (roomName, username)=>{
-    // Init a dictionary to track user-level data in the room
-    // rooms = []
-    // rooms[roomName] = dictionary that maps roomName to room details
-    // rooms[roomName]["users"] = dictionary that holds user state dictionaries
-    // rooms[roomName]["users"][username] = dictionary that maps Username -> User Details
-		rooms[roomName]["users"][username] = {};
-    // If this is the only player in the room, set the player as leader.
-    if (rooms[roomName]["leader"] == null){
-      rooms[roomName]["leader"] = username;
-      rooms[roomName]["users"][username]["leader"] = true;
-    } else {
-      rooms[roomName]["users"][username]["leader"] = false;
+  socket.on('room-created', roomName => {
+    if (!socket.username || !validName(roomName) || rooms.has(roomName)) {
+      socket.emit('room-error', 'Room name is invalid or already in use.');
+      return;
     }
-		console.log("Rooms: ", rooms);
-    // Players joining an in progress game must wait until the next round to join in.
-    if (rooms[roomName]["gameStarted"] == true){
-      rooms[roomName]["users"][username]["gameOver"] = true;
-      rooms[roomName]["users"][username]["gameOver"] = false;
-    }
-    updateAllPlayerStatusesInRoom(roomName);
-	});
+    rooms.set(roomName, {
+      channel: `room:${roomName}`, users: Object.create(null), leader: null,
+      gameStarted: false, mode: 'beginner'
+    });
+    roomList();
+  });
 
-  socket.on('user-left-room', (roomName, username)=>{
-		delete rooms[roomName]["users"][username];
-    if (Object.keys(rooms[roomName]["users"]).length === 0){
-      // If a room is empty, delete it and push the room's termination to all active users
-      delete rooms[roomName];
-      socketio.emit('update-room-list',  Object.keys(rooms));
-    } else {
-      // If leader has left, select a new leader.
-      if (rooms[roomName]["leader"] == username){
-        let usersInRoom = getUsersInRoom(roomName);
-        rooms[roomName]["leader"] = usersInRoom[0];
-        rooms[roomName]["users"][usersInRoom[0]]["leader"] = true;
-        socketio.to(usernames[usersInRoom[0]]).emit('set-user-as-leader');
-      }
-      // Otherwise, only update available rooms for the user that has left the room
-      socketio.to(socket.id).emit('update-room-list',  Object.keys(rooms));
-      // Also update room status for remaining players in the room.
-      updateAllPlayerStatusesInRoom(roomName);
+  socket.on('user-joined-room', roomName => {
+    const room = rooms.get(roomName);
+    if (!socket.username || !room || socket.roomName) {
+      socket.emit('room-error', 'Cannot join that room.');
+      return;
     }
-    
-		console.log("Rooms: ", rooms);
-	});
+    socket.roomName = roomName;
+    socket.join(room.channel);
+    if (!room.leader) room.leader = socket.username;
+    room.users[socket.username] = {
+      leader: room.leader === socket.username, mines: 0,
+      ...(room.gameStarted ? { spectator: true } : {})
+    };
+    if (room.gameStarted) socket.emit('room-game-in-progress');
+    updatePlayers(room);
+  });
+
+  socket.on('user-left-room', roomName => {
+    if (currentRoom(socket, roomName)) removeFromRoom(socket);
+  });
+
+  socket.on('game-board-created', (username, roomName, positions) => {
+    const room = currentRoom(socket, roomName);
+    if (!room || room.leader !== socket.username || room.gameStarted || !validBoard(positions, room.mode)) return;
+    room.gameStarted = true;
+    for (const user of Object.values(room.users)) user.mines = positions.mines.length;
+    socket.to(room.channel).emit('update-game-board', positions);
+    updatePlayers(room);
+  });
+
+  socket.on('game-board-reset', (username, roomName, mode) => {
+    const room = currentRoom(socket, roomName);
+    if (!room || room.leader !== socket.username || !Object.hasOwn(modes, mode)) return;
+    room.mode = mode;
+    room.gameStarted = false;
+    for (const user of Object.values(room.users)) {
+      const isLeader = user.leader;
+      for (const key of Object.keys(user)) delete user[key];
+      user.leader = isLeader;
+      user.mines = 0;
+    }
+    socket.to(room.channel).emit('reset-game-board', mode);
+    updatePlayers(room);
+  });
+
+  socket.on('game-cell-flagged', (username, roomName, minesRemaining) => {
+    const room = currentRoom(socket, roomName);
+    const user = room?.users[socket.username];
+    if (!room?.gameStarted || !user || user.spectator || user.gameOver ||
+        !Number.isInteger(minesRemaining) || Math.abs(minesRemaining) > modes[room.mode][2]) return;
+    user.mines = minesRemaining;
+    updatePlayers(room);
+  });
+
+  socket.on('game-finished', (username, roomName, gameWon, minesRemaining, time) => {
+    const room = currentRoom(socket, roomName);
+    const user = room?.users[socket.username];
+    const seconds = Number(time);
+    if (!room?.gameStarted || !user || user.spectator || user.gameOver ||
+        typeof gameWon !== 'boolean' || !Number.isInteger(minesRemaining) ||
+        Math.abs(minesRemaining) > modes[room.mode][2] ||
+        !Number.isSafeInteger(seconds) || seconds < 0) return;
+    Object.assign(user, { gameOver: true, gameWon, mines: minesRemaining, time: seconds });
+    updatePlayers(room);
+  });
 });
 
+if (require.main === module) {
+  server.listen(process.env.PORT || 3000, () => console.log(`listening on *:${server.address().port}`));
+}
 
-server.listen(PORT, () => {
-  console.log(`listening on *:${PORT}`);
-});
-
-// Run 'node src/index.js' to start server.
+module.exports = { server, socketio };

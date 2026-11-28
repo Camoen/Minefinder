@@ -40,7 +40,8 @@ const vueApp = new Vue({
     roomSelected: null,
     userIsLeader: false,
     username: null,
-    usernameForm: false
+    usernameForm: false,
+    errorMessage: ''
     },
 
     computed: {
@@ -58,6 +59,7 @@ const vueApp = new Vue({
             Object.entries(this.players).forEach(([key, value]) => {
                 playerStatuses[key] = {};
                 playerStatuses[key]["mines"] = value["mines"];
+                playerStatuses[key]["spectator"] = value["spectator"] === true;
                 if ("gameOver" in value && value["gameOver"] == true){
                     playerStatuses[key]["gameOver"] = true;
                     playerStatuses[key]["time"] = value["time"];
@@ -94,6 +96,22 @@ const vueApp = new Vue({
         this.roomList = rooms;
     });
 
+    socket.on('username-rejected', message => {
+        this.loggedIn = false;
+        this.errorMessage = message;
+    });
+
+    socket.on('room-error', message => {
+        this.errorMessage = message;
+        this.roomSelected = null;
+        this.userIsLeader = false;
+    });
+
+    socket.on('room-game-in-progress', () => {
+        this.gameStarted = false;
+        this.errorMessage = 'A round is in progress. Wait for the leader to start a new game.';
+    });
+
     socket.on('reset-game-board', (mode) => {
         minefield.createNewGame(mode);
         this.gameStarted = false;
@@ -110,13 +128,16 @@ const vueApp = new Vue({
 
     socket.on('update-players-in-room', (playersDict) => {
         let playerName = this.username + " (you)";
-        playersDict[playerName] = playersDict[this.username];
-        delete playersDict[this.username];
-        this.players = playersDict;
+        this.players = { ...playersDict };
+        if (Object.hasOwn(this.players, this.username)) {
+            this.players[playerName] = this.players[this.username];
+            delete this.players[this.username];
+        }
     });
     },
     methods: {
     createRoom() {
+        this.errorMessage = '';
         socket.emit('room-created', this.roomName);
         // Flag current player as leader
         this.userIsLeader = true;
@@ -126,10 +147,11 @@ const vueApp = new Vue({
     },
 
     createUser() {
+        this.errorMessage = '';
         this.loggedIn = true;
         socket.emit('user-created', this.username);
         console.log(this);
-        // TODO: Allow identical usernames and attach a UUID, otherwise prevent duplicate usernames
+        // The server rejects duplicate usernames and reports an error to this client.
     },
 
     deselectGameMode(){
@@ -145,8 +167,8 @@ const vueApp = new Vue({
     },
 
     selectRoom(room){
-        // TODO: If someone joins a room after a game is already in progress, it can lead to unintended behaviors.
         this.roomSelected = room;
+        this.errorMessage = '';
         socket.emit('user-joined-room', this.roomSelected, this.username);
         console.log(this.username, 'joined ', this.roomSelected);
     },
@@ -159,7 +181,8 @@ const vueApp = new Vue({
 
     logOut(){
         this.loggedIn = false;
-        socket.emit('user-deleted', this.username);
+        this.username = null;
+        socket.emit('user-deleted');
     },
 
     validateRoom(){
@@ -204,11 +227,10 @@ app.stage.on('mouseup', function(mouseData) {
                 // The user is in a room and has either lost or won, emit their status to all other players.
                 socket.emit('game-finished',
                             vueApp.username,
-                            vueApp.roomSelected, 
-                            minefield.gameWon, 
+                            vueApp.roomSelected,
+                            minefield.gameWon,
                             minefield.minesRemaining,
                             minefield.header.timer.gameTimerText.text);
-                // TODO: Determine a winner (or top performer) via following criteria: LEAST MINES REMAINING, then SHORTEST TIME
             } else if (vueApp.roomSelected !== null && !minefield.gameOver){
                 // The leader has clicked 'New Game' or selected a new mode.
                 socket.emit('game-board-reset', vueApp.username, vueApp.roomSelected, minefield.mode);
@@ -224,9 +246,9 @@ app.stage.on('rightdown', function(mouseData) {
         console.log('X', mouseData.data.global.x, 'Y', mouseData.data.global.y);
         let cellFlagged = minefield.flagCell(mouseData.data.global.x, mouseData.data.global.y);
         if (vueApp.roomSelected !== null && cellFlagged){
-            socket.emit('game-cell-flagged', 
-                        vueApp.username, 
-                        vueApp.roomSelected, 
+            socket.emit('game-cell-flagged',
+                        vueApp.username,
+                        vueApp.roomSelected,
                         minefield.mines - minefield.flaggedCells);
         }
     }
