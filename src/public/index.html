@@ -1,6 +1,9 @@
 <!doctype html>
 <html>
   <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Minefinder</title>
     <link rel="icon" type="image/x-icon" href="/images/favicon.ico">
     <link href="https://cdn.jsdelivr.net/npm/@mdi/font@6.9.96/css/materialdesignicons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/vuetify@3.13.8/dist/vuetify.min.css" rel="stylesheet">
@@ -10,12 +13,21 @@
   <body>
     <div id="app">
       <v-app>
-        <p v-if="errorMessage" role="alert" style="text-align:center;color:#a00000">{{errorMessage}}</p>
-        <div class="flex-container">
+        <main class="layout">
+          <header class="page-heading">
+            <h1>Minefinder</h1>
+            <p>Clear the field. Keep an eye on the mines.</p>
+          </header>
+          <p v-if="errorMessage" role="alert" class="notice">{{errorMessage}}</p>
+          <div class="flex-container">
           <div id="roomSelection" v-show="modeSelected === gameModes[1] && roomSelected === null">
             <div v-if="loggedIn" v-cloak>
-              <h3 style="text-align:center">Hello, {{username}}!<br>Select or Create a Room<br></h3>
-              <v-btn class="no-uppercase" v-for="room in roomList" :key="room" @click="selectRoom(room)">{{room}}</v-btn>
+              <h2>Hello, {{username}}!</h2>
+              <p>Select a room or create one to play with friends.</p>
+              <div class="room-list" aria-label="Available rooms">
+                <p v-if="roomList.length === 0">No rooms yet. Create the first one!</p>
+                <v-btn class="no-uppercase" v-for="room in roomList" :key="room" @click="selectRoom(room)">{{room}}</v-btn>
+              </div>
               <v-form v-model="roomNameForm" @submit.prevent="createRoom">
                 <v-text-field
                   label="Room Name"
@@ -23,7 +35,9 @@
                   placeholder="My Cool Room"
                   hint="Provide a room name to create a room."
                   :rules="[
-                    v => !!v || 'Field is required',
+                    v => !!v?.trim() || 'Field is required',
+                    v => v === v?.trim() || 'Remove leading or trailing spaces',
+                    v => v?.length <= 40 || 'Use 40 characters or fewer',
                     v => validateRoom() || 'Room already exists'
                   ]"
                   v-model="roomName"></v-text-field>
@@ -51,7 +65,9 @@
                   placeholder="Minefinder#123"
                   hint="Provide a username to join or create a room."
                   :rules="[
-                    v => !!v || 'Field is required'
+                    v => !!v?.trim() || 'Field is required',
+                    v => v === v?.trim() || 'Remove leading or trailing spaces',
+                    v => v?.length <= 40 || 'Use 40 characters or fewer'
                   ]"
                   v-model="username"></v-text-field>
                 <v-btn
@@ -65,7 +81,8 @@
             </div>
           </div>
           <div id="gameContainer" v-show="modeSelected === gameModes[0] || roomSelected !== null">
-            <div id="game"></div>
+            <p class="game-hint">Left-click to reveal · Right-click to flag · Select a difficulty or New Game above the board</p>
+            <div class="board-scroll"><div id="game"></div></div>
             <v-btn
               block
               color="success"
@@ -76,35 +93,31 @@
               v-show="roomSelected !== null">Leave Room</v-btn>
             </div>
           </div>
-          <div id="roomScoreboard" v-show="roomSelected !== null">
-            <h3 style="text-align:center">Scores</h3>
-            <div v-for="(value, key) in playerStatuses" :key="key">
-              <div v-show="value.gameOver === true">
-                <div v-show="value.gameWon === 'WON'" style="color:green">
-                  <span v-show="value.leader === true">👑</span><b>{{key}}</b> has <b>WON</b>: <b>{{value.mines}}</b> mines remaining in <b>{{value.time}}</b> seconds! <strong v-if="value.overallWinner">Best score 🏆</strong>
-                </div>
-                <div v-show="value.gameWon === 'LOST'" style="color:red">
-                  <span v-show="value.leader === true">👑</span><b>{{key}}</b> has <b>LOST</b>: <b>{{value.mines}}</b> mines remaining in <b>{{value.time}}</b> seconds! <strong v-if="value.overallWinner">Best score 🏆</strong>
-                </div>
-              </div>
-              <div v-show="value.spectator === true">{{key}}: waiting for next round</div>
-              <div v-show="value.gameOver === false && value.spectator !== true">
-                <span v-show="value.leader === true">👑</span><b>{{key}}</b>: <b>{{value.mines}}</b> mines remaining!
-              </div>
+          <section id="roomScoreboard" v-show="roomSelected !== null" aria-label="Scores">
+            <h2>Scores</h2>
+            <div class="score-row" v-for="(value, key) in playerStatuses" :key="key">
+              <div class="score-name"><span v-if="value.leader" title="Room leader">👑 </span>{{key}}</div>
+              <div v-if="value.spectator">waiting for next round</div>
+              <template v-else-if="value.gameOver">
+                <span :class="value.gameWon === 'WON' ? 'result-win' : 'result-loss'">{{value.gameWon}}</span>
+                <span>{{value.mines}} mines remaining · {{value.time}} seconds</span>
+                <strong v-if="value.overallWinner">Best score 🏆</strong>
+              </template>
+              <div v-else>{{value.mines}} mines remaining</div>
             </div>
-          </div>
-          <div style="text-align:center">
-            <br>
+          </section>
+          <nav class="mode-navigation" aria-label="Game mode">
             <div v-if="modeSelected !== null" v-cloak>
-              <h3>{{modeSelected}}</h3>
+              <h2>{{modeSelected}}</h2>
               <v-btn @click="deselectGameMode()">Back to Menu</v-btn>
             </div>
             <div v-else v-cloak>
-              <h3 style="text-align:center">Select Mode</h3>
+              <h2>Select Mode</h2>
               <v-btn v-for="mode in gameModes" :key="mode" @click="selectGameMode(mode)">{{mode}}</v-btn>
             </div>
+          </nav>
           </div>
-        </div>
+        </main>
       </v-app>
     </div>
     <script src="/socket.io/socket.io.js"></script>

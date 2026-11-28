@@ -256,3 +256,50 @@ test('scoreboard distinguishes board outcome from best score', async ({ browser 
     await guest.close();
   }
 });
+
+test('mobile layout keeps controls visible and scrolls wide boards without page overflow', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  try {
+    await loadGame(page);
+    await page.getByRole('button', { name: 'Individual' }).click();
+    await expect(page.locator('canvas')).toBeVisible();
+    await page.locator('canvas').click({ position: { x: 180, y: 15 } });
+    await expect.poll(() => page.evaluate(() => minefield.board.size)).toBe(256);
+    const dimensions = await page.evaluate(() => ({
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+      boardScrollWidth: document.querySelector('.board-scroll').scrollWidth,
+      boardClientWidth: document.querySelector('.board-scroll').clientWidth
+    }));
+    expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+    expect(dimensions.boardScrollWidth).toBeGreaterThan(dimensions.boardClientWidth);
+    await expect(page.getByRole('button', { name: 'Back to Menu' })).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('forms reject whitespace and names beyond the server limit', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Multiplayer' }).click();
+  const username = page.getByRole('textbox', { name: 'Username' });
+  const submit = page.getByRole('button', { name: 'Select Username' });
+  await username.fill(' invalid ');
+  await expect(submit).toBeDisabled();
+  await username.fill('x'.repeat(41));
+  await expect(submit).toBeDisabled();
+  await username.fill('valid-player');
+  await submit.click();
+  await expect(page.getByText('Hello, valid-player!')).toBeVisible();
+  const room = page.getByRole('textbox', { name: 'Room Name' });
+  const create = page.getByRole('button', { name: 'Create Room' });
+  await room.fill(' invalid ');
+  await expect(create).toBeDisabled();
+  await room.fill('x'.repeat(41));
+  await expect(create).toBeDisabled();
+  expect(errors).toEqual([]);
+});

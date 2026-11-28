@@ -1,26 +1,33 @@
-[v-cloak] {
-  display: none;
-}
+[v-cloak] { display: none; }
 
-body {
-    /* padding-top: 53px; */
-    /* font-family: 'Oswald', sans-serif; */
-    background-color:cadetblue;
-  }
+body { margin: 0; background: #5f9ea0; }
 
-.flex-container {
-  display: flex;
-  flex-wrap: wrap;
-}
+.layout { width: min(100%, 1320px); margin: 0 auto; padding: 20px 16px 48px; }
+.page-heading { text-align: center; margin-bottom: 20px; }
+.page-heading h1 { font-size: clamp(2rem, 5vw, 3rem); }
+.page-heading p { font-size: 1rem; }
+.notice { max-width: 640px; margin: 0 auto 16px; padding: 12px 16px; background: #fff3ed; color: #842500; border-left: 4px solid #842500; border-radius: 4px; }
+.flex-container { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.no-uppercase { text-transform: unset !important; }
 
-.no-uppercase {
-  text-transform: unset !important;
-}
+#roomSelection, #roomScoreboard, .mode-navigation { width: min(100%, 640px); }
+#roomSelection, #roomScoreboard { padding: 20px; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px #1236; }
+#roomSelection h2, #roomScoreboard h2 { margin-bottom: 8px; }
+.room-list { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+.room-list p { margin: 0; }
+#roomSelection form .v-btn, #roomSelection > div > .v-btn { margin-top: 10px; }
 
-#gameContainer, #roomScoreboard {
-  margin: auto;
-}
+#gameContainer { width: 100%; text-align: center; }
+.game-hint { margin: 0 0 12px; }
+.board-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 8px; }
+#game { width: max-content; margin: auto; }
+#game canvas { display: block; }
+#gameContainer > .v-btn { width: min(100%, 640px); margin-top: 12px; }
 
-#game, #roomSelection {
-  margin: auto;
-}
+.score-row { padding: 12px; border-top: 1px solid #ddd; overflow-wrap: anywhere; }
+.score-name { font-weight: 700; }
+.result-win { color: #146b33; font-weight: 700; }
+.result-loss { color: #9b2525; font-weight: 700; }
+.mode-navigation { text-align: center; }
+.mode-navigation h2 { margin-bottom: 12px; }
+.mode-navigation .v-btn { margin: 4px; }
