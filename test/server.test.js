@@ -104,6 +104,11 @@ test('enforces room membership and leadership, cleans up on disconnect', async (
   leader.emit('game-board-created', 'guest', 'test-room', { safe: '0|0', mines });
   assert.equal((await board).mines.length, 40);
 
+  const allFlagged = playerUpdate(leader, users => users.guest?.mines === -216);
+  guest.emit('game-cell-flagged', 'guest', 'test-room', -216);
+  players = await allFlagged;
+  assert.equal(players.guest.mines, -216);
+
   const spectator = await connect();
   await register(spectator, 'late');
   const notice = event(spectator, 'room-game-in-progress');

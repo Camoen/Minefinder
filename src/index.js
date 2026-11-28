@@ -70,6 +70,11 @@ function validBoard(positions, mode) {
     new Set(positions.mines).size === count;
 }
 
+function validMinesRemaining(value, mode) {
+  const [width, height, mines] = modes[mode];
+  return Number.isInteger(value) && value <= mines && value >= mines - width * height;
+}
+
 socketio.on('connection', socket => {
   socket.on('disconnect', () => {
     removeFromRoom(socket);
@@ -161,7 +166,7 @@ socketio.on('connection', socket => {
     const room = currentRoom(socket, roomName);
     const user = room?.users[socket.username];
     if (!room?.gameStarted || !user || user.spectator || user.gameOver ||
-        !Number.isInteger(minesRemaining) || Math.abs(minesRemaining) > modes[room.mode][2]) return;
+        !validMinesRemaining(minesRemaining, room.mode)) return;
     user.mines = minesRemaining;
     updatePlayers(room);
   });
@@ -171,8 +176,7 @@ socketio.on('connection', socket => {
     const user = room?.users[socket.username];
     const seconds = Number(time);
     if (!room?.gameStarted || !user || user.spectator || user.gameOver ||
-        typeof gameWon !== 'boolean' || !Number.isInteger(minesRemaining) ||
-        Math.abs(minesRemaining) > modes[room.mode][2] ||
+        typeof gameWon !== 'boolean' || !validMinesRemaining(minesRemaining, room.mode) ||
         !Number.isSafeInteger(seconds) || seconds < 0) return;
     Object.assign(user, { gameOver: true, gameWon, mines: minesRemaining, time: seconds });
     updatePlayers(room);
