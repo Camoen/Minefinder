@@ -110,6 +110,11 @@ const vueApp = new Vue({
         this.errorMessage = 'A round is in progress. Wait for the leader to start a new game.';
     });
 
+    socket.on('room-mode', mode => {
+        minefield.createNewGame(mode);
+        this.gameStarted = false;
+    });
+
     socket.on('reset-game-board', (mode) => {
         minefield.createNewGame(mode);
         this.gameStarted = false;

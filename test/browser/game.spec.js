@@ -194,6 +194,35 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
   }
 });
 
+test('joining between difficulty selection and first click uses the room mode', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const guest = await browser.newPage();
+  const leaderErrors = watchErrors(leader);
+  const guestErrors = watchErrors(guest);
+  try {
+    await login(leader, 'mode-leader');
+    await leader.getByLabel('Room Name').fill('mode-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await expect(leader.locator('canvas')).toBeVisible();
+    await leader.locator('canvas').click({ position: { x: 180, y: 15 } });
+    await expect.poll(() => leader.evaluate(() => minefield.board.size)).toBe(256);
+
+    await login(guest, 'mode-guest');
+    await guest.getByRole('button', { name: 'mode-room' }).click();
+    await expect.poll(() => guest.evaluate(() => minefield.board.size)).toBe(256);
+    await expect.poll(() => guest.evaluate(() => minefield.mode)).toBe('intermediate');
+
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
+    await expect.poll(() => guest.evaluate(() => [...minefield.board.values()].filter(cell => cell.value === 'M').length)).toBe(40);
+    expect(leaderErrors).toEqual([]);
+    expect(guestErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await guest.close();
+  }
+});
+
 test('scoreboard distinguishes board outcome from best score', async ({ browser }) => {
   const leader = await browser.newPage();
   const guest = await browser.newPage();

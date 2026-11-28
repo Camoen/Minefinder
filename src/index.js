@@ -124,6 +124,7 @@ socketio.on('connection', socket => {
       leader: room.leader === socket.username, mines: 0,
       ...(room.gameStarted ? { spectator: true } : {})
     };
+    socket.emit('room-mode', room.mode);
     if (room.gameStarted) socket.emit('room-game-in-progress');
     updatePlayers(room);
   });
