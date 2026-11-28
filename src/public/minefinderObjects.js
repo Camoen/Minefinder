@@ -269,21 +269,24 @@ class Header {
         modeButton.on('mouseleave', function() {
             this.tint = 0xFFFFFF;
         })
-        // TODO: Ensure that only one mode is lit up at a time (currently, clicking Beginner and then Expert will result in both modes being colored yellow)
-        modeButton.on('mouseup', function() {
-            modeButton.clear();
-            modeButton.beginFill(0xFFA500)
-            .lineStyle(1, 0x111111, 0.35)
-            .drawRect(0, 0, width, height)
-            .endFill();
-        })
-
         modeButton.addChild(modeButtonText);
         return modeButton;
     }
 
-    selectMode(modeButton){
-
+    selectMode(mode){
+        const buttons = {
+            beginner: this.beginnerButton,
+            intermediate: this.intermediateButton,
+            expert: this.expertButton
+        };
+        for (const [name, button] of Object.entries(buttons)) {
+            button.selected = name === mode;
+            button.clear();
+            button.beginFill(button.selected ? 0xFFA500 : 0x222222)
+                .lineStyle(1, 0x111111, 0.35)
+                .drawRect(0, 0, this.width / 3, this.modeSelectorHeight)
+                .endFill();
+        }
     }
 
     getModeOption(xCoord, yCoord){
@@ -352,8 +355,9 @@ class Minefield {
 
     createNewGame(mode){
         this.mode = mode || this.mode;
-        this.header.mineTracker.updateRemainingMines(0);
         this.initializeGame();
+        this.header.selectMode(this.mode);
+        this.header.mineTracker.updateRemainingMines(this.mines);
         this.resetGameTicker();
         this.header.timer.updateTime(0);
         this.header.newGameButtonText.text = "New\nGame";

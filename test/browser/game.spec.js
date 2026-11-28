@@ -40,6 +40,32 @@ test('single-player canvas renders, reveals cells, flags and resets without erro
   expect(errors).toEqual([]);
 });
 
+test('changing difficulty resizes the board and highlights only the selected mode', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Individual' }).click();
+  const canvas = page.locator('canvas');
+  const modes = [
+    { x: 180, name: 'intermediate', cells: 256, mines: 40 },
+    { x: 530, name: 'expert', cells: 480, mines: 99 },
+    { x: 50, name: 'beginner', cells: 81, mines: 10 }
+  ];
+  for (const mode of modes) {
+    await canvas.click({ position: { x: mode.x, y: 15 } });
+    await expect.poll(() => page.evaluate(() => minefield.board.size)).toBe(mode.cells);
+    const state = await page.evaluate(() => ({
+      mode: minefield.mode,
+      mines: minefield.header.mineTracker.displayText.text,
+      selected: [minefield.header.beginnerButton, minefield.header.intermediateButton, minefield.header.expertButton]
+        .map(button => button.selected)
+    }));
+    expect(state.mode).toBe(mode.name);
+    expect(Number(state.mines)).toBe(mode.mines);
+    expect(state.selected.filter(Boolean)).toHaveLength(1);
+  }
+  expect(errors).toEqual([]);
+});
+
 async function login(page, username) {
   await loadGame(page);
   await page.getByRole('button', { name: 'Multiplayer' }).click();
