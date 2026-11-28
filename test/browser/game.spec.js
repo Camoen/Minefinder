@@ -1,0 +1,80 @@
+const { test, expect } = require('@playwright/test');
+
+function watchErrors(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+}
+
+async function loadGame(page) {
+  await page.goto('/');
+  await expect(page.locator('canvas')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Individual' })).toBeVisible();
+}
+
+test('single-player canvas renders, reveals cells, flags and resets without errors', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Individual' }).click();
+  const canvas = page.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await canvas.click({ position: { x: 25, y: 125 } });
+  await expect.poll(() => page.evaluate(() => minefield.minesPlaced)).toBe(true);
+  await expect.poll(() => page.evaluate(() => [...minefield.board.values()].filter(cell => cell.revealed).length)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => minefield.minePositions.mines.length)).toBe(10);
+
+  const emptyCell = await page.evaluate(() => [...minefield.board.values()].find(cell => !cell.revealed && cell.value !== 'M')?.cellKey);
+  expect(emptyCell).toBeTruthy();
+  const [x, y] = emptyCell.split('|').map(Number);
+  await canvas.click({ position: { x: 25 + x * 40, y: 125 + y * 40 }, button: 'right' });
+  await expect.poll(() => page.evaluate(key => minefield.board.get(key).flagged, emptyCell)).toBe(true);
+  await expect.poll(() => page.evaluate(() => minefield.flaggedCells)).toBe(1);
+
+  await canvas.click({ position: { x: 180, y: 65 } });
+  await expect.poll(() => page.evaluate(() => minefield.minesPlaced)).toBe(false);
+  await expect.poll(() => page.evaluate(() => minefield.flaggedCells)).toBe(0);
+  await expect.poll(() => page.evaluate(() => minefield.board.size)).toBe(81);
+  expect(errors).toEqual([]);
+});
+
+async function login(page, username) {
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Multiplayer' }).click();
+  await page.getByLabel('Username').fill(username);
+  await page.getByRole('button', { name: 'Select Username' }).click();
+  await expect(page.getByText(`Hello, ${username}!`)).toBeVisible();
+}
+
+test('two browsers join a room, synchronize a game and reset', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const guest = await browser.newPage();
+  const leaderErrors = watchErrors(leader);
+  const guestErrors = watchErrors(guest);
+  try {
+    await login(leader, 'leader-browser');
+    await leader.getByLabel('Room Name').fill('browser-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await expect(leader.locator('canvas')).toBeVisible();
+    await login(guest, 'guest-browser');
+    await guest.getByRole('button', { name: 'browser-room' }).click();
+    await expect(guest.locator('canvas')).toBeVisible();
+
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
+    await expect.poll(() => guest.evaluate(() => [...minefield.board.values()].filter(cell => cell.revealed).length)).toBeGreaterThan(0);
+    await expect(guest.locator('#roomScoreboard')).toBeVisible();
+    await expect(guest.locator('#roomScoreboard')).toContainText('leader-browser');
+    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['leader-browser']?.mines)).toBe(10);
+
+    await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
+    await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(false);
+    expect(leaderErrors).toEqual([]);
+    expect(guestErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await guest.close();
+  }
+});
