@@ -89,6 +89,15 @@ const vueApp = new Vue({
         this.errorMessage = message;
     });
 
+    socket.on('username-accepted', () => {
+        this.loggedIn = true;
+        this.errorMessage = '';
+    });
+
+    socket.on('room-created-success', room => {
+        this.selectRoom(room);
+    });
+
     socket.on('room-error', message => {
         this.errorMessage = message;
         this.roomSelected = null;
@@ -121,24 +130,19 @@ const vueApp = new Vue({
             this.players[playerName] = this.players[this.username];
             delete this.players[this.username];
         }
+        this.userIsLeader = this.players[playerName]?.leader === true;
     });
     },
     methods: {
     createRoom() {
         this.errorMessage = '';
         socket.emit('room-created', this.roomName);
-        // Flag current player as leader
-        this.userIsLeader = true;
-        // Automatically join the room upon creation.
-        this.selectRoom(this.roomName);
         // TODO [optional]: Don't allow a user to create a custom room, and instead manage room naming automatically
     },
 
     createUser() {
         this.errorMessage = '';
-        this.loggedIn = true;
         socket.emit('user-created', this.username);
-        console.log(this);
         // The server rejects duplicate usernames and reports an error to this client.
     },
 

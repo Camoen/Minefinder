@@ -83,6 +83,7 @@ socketio.on('connection', socket => {
     }
     socket.username = username;
     usernames.set(username, socket.id);
+    socket.emit('username-accepted');
     socket.emit('update-room-list', [...rooms.keys()]);
   });
 
@@ -101,6 +102,7 @@ socketio.on('connection', socket => {
       channel: `room:${roomName}`, users: Object.create(null), leader: null,
       gameStarted: false, mode: 'beginner'
     });
+    socket.emit('room-created-success', roomName);
     roomList();
   });
 

@@ -99,6 +99,38 @@ async function login(page, username) {
   await expect(page.getByText(`Hello, ${username}!`)).toBeVisible();
 }
 
+test('duplicate usernames and room names do not enter an unauthorized game', async ({ browser }) => {
+  const first = await browser.newPage();
+  const second = await browser.newPage();
+  const errors = watchErrors(second);
+  try {
+    await login(first, 'taken-name');
+    await loadGame(second);
+    await second.getByRole('button', { name: 'Multiplayer' }).click();
+    await second.getByLabel('Username').fill('taken-name');
+    await second.getByRole('button', { name: 'Select Username' }).click();
+    await expect(second.getByRole('alert')).toContainText('unique username');
+    await expect(second.getByRole('textbox', { name: 'Username' })).toBeVisible();
+    await second.getByRole('textbox', { name: 'Username' }).fill('new-name');
+    await second.getByRole('button', { name: 'Select Username' }).click();
+    await expect(second.getByText('Hello, new-name!')).toBeVisible();
+
+    await first.getByLabel('Room Name').fill('taken-room');
+    await first.getByRole('button', { name: 'Create Room' }).click();
+    await expect(first.locator('canvas')).toBeVisible();
+    await expect(second.getByRole('button', { name: 'taken-room' })).toBeVisible();
+    await second.getByLabel('Room Name').fill('taken-room');
+    await expect(second.getByRole('button', { name: 'Create Room' })).toBeDisabled();
+    await second.getByRole('textbox', { name: 'Room Name' }).fill('available-room');
+    await second.getByRole('button', { name: 'Create Room' }).click();
+    await expect(second.locator('#roomScoreboard')).toContainText('new-name (you)');
+    expect(errors).toEqual([]);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
 test('two browsers join a room, synchronize a game and reset', async ({ browser }) => {
   const leader = await browser.newPage();
   const guest = await browser.newPage();
