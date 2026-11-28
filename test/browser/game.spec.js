@@ -136,3 +136,35 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
     await late.close();
   }
 });
+
+test('scoreboard distinguishes board outcome from best score', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const guest = await browser.newPage();
+  const leaderErrors = watchErrors(leader);
+  const guestErrors = watchErrors(guest);
+  try {
+    await login(leader, 'score-leader');
+    await leader.getByLabel('Room Name').fill('score-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await login(guest, 'score-guest');
+    await guest.getByRole('button', { name: 'score-room' }).click();
+    await expect(guest.locator('#roomScoreboard')).toContainText('score-leader');
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
+
+    // Send terminal results through the normal client socket to exercise the scoreboard.
+    await leader.evaluate(() => socket.emit('game-finished', 'score-leader', 'score-room', true, 3, '10'));
+    await guest.evaluate(() => socket.emit('game-finished', 'score-guest', 'score-room', false, 2, '12'));
+    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['score-leader']?.overallWinner)).toBe(false);
+    const statuses = await guest.evaluate(() => vueApp.playerStatuses);
+    expect(statuses['score-leader'].gameWon).toBe('WON');
+    expect(statuses['score-guest (you)'].gameWon).toBe('LOST');
+    expect(statuses['score-guest (you)'].overallWinner).toBe(true);
+    await expect(guest.locator('#roomScoreboard')).toContainText('Best score');
+    expect(leaderErrors).toEqual([]);
+    expect(guestErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await guest.close();
+  }
+});

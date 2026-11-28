@@ -63,19 +63,8 @@ const vueApp = new Vue({
                 if ("gameOver" in value && value["gameOver"] == true){
                     playerStatuses[key]["gameOver"] = true;
                     playerStatuses[key]["time"] = value["time"];
-                    if ("overallWinner" in value){
-                        if (value["overallWinner"] == true){
-                            playerStatuses[key]["gameWon"] = "WON";
-                        } else {
-                            playerStatuses[key]["gameWon"] = "LOST";
-                        }
-                    } else {
-                        if (value["gameWon"] === true){
-                            playerStatuses[key]["gameWon"] = "WON";
-                        } else {
-                            playerStatuses[key]["gameWon"] = "LOST";
-                        }
-                    }
+                    playerStatuses[key]["gameWon"] = value["gameWon"] === true ? "WON" : "LOST";
+                    playerStatuses[key]["overallWinner"] = value["overallWinner"] === true;
                 } else {
                     playerStatuses[key]["gameOver"] = false;
                 }
@@ -85,7 +74,6 @@ const vueApp = new Vue({
                     playerStatuses[key]["leader"] = false;
                 }
             });
-            console.log("playerStatuses: ", playerStatuses);
             return playerStatuses;
         }
     },
