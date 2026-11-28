@@ -217,7 +217,8 @@ app.stage.on('mouseup', function(mouseData) {
                             vueApp.roomSelected,
                             minefield.gameWon,
                             minefield.minesRemaining,
-                            minefield.header.timer.gameTimerText.text);
+                            minefield.header.timer.gameTimerText.text,
+                            minefield.result);
             } else if (vueApp.roomSelected !== null && !minefield.gameOver){
                 // The leader has clicked 'New Game' or selected a new mode.
                 socket.emit('game-board-reset', vueApp.username, vueApp.roomSelected, minefield.mode);

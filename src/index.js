@@ -24,11 +24,17 @@ function updatePlayers(room) {
   socketio.to(room.channel).emit('update-players-in-room', room.users);
   const players = Object.values(room.users).filter(user => !user.spectator);
   if (!room.gameStarted || !players.length || !players.every(user => user.gameOver)) return;
-  const best = players.reduce((winner, user) =>
-    !winner || user.mines < winner.mines || (user.mines === winner.mines && user.time < winner.time)
-      ? user : winner, null);
+  const compare = (a, b) => {
+    if (a.gameWon !== b.gameWon) return Number(a.gameWon) - Number(b.gameWon);
+    if (!a.gameWon) {
+      if (a.correctFlags !== b.correctFlags) return a.correctFlags - b.correctFlags;
+      if (a.safeCellsRevealed !== b.safeCellsRevealed) return a.safeCellsRevealed - b.safeCellsRevealed;
+    }
+    return b.time - a.time;
+  };
+  const best = players.reduce((winner, user) => !winner || compare(user, winner) > 0 ? user : winner, null);
   for (const user of players) {
-    user.overallWinner = user.mines === best.mines && user.time === best.time;
+    user.overallWinner = compare(user, best) === 0;
   }
   socketio.to(room.channel).emit('update-players-in-room', room.users);
 }
@@ -171,14 +177,22 @@ socketio.on('connection', socket => {
     updatePlayers(room);
   });
 
-  socket.on('game-finished', (username, roomName, gameWon, minesRemaining, time) => {
+  socket.on('game-finished', (username, roomName, gameWon, minesRemaining, time, progress) => {
     const room = currentRoom(socket, roomName);
     const user = room?.users[socket.username];
     const seconds = Number(time);
     if (!room?.gameStarted || !user || user.spectator || user.gameOver ||
         typeof gameWon !== 'boolean' || !validMinesRemaining(minesRemaining, room.mode) ||
-        !Number.isSafeInteger(seconds) || seconds < 0) return;
-    Object.assign(user, { gameOver: true, gameWon, mines: minesRemaining, time: seconds });
+        !Number.isSafeInteger(seconds) || seconds < 0 || !progress || typeof progress !== 'object') return;
+    const [width, height, mineCount] = modes[room.mode];
+    const { correctFlags, safeCellsRevealed } = progress;
+    if (!Number.isInteger(correctFlags) || correctFlags < 0 || correctFlags > mineCount ||
+        correctFlags > mineCount - minesRemaining ||
+        !Number.isInteger(safeCellsRevealed) || safeCellsRevealed < 0 ||
+        safeCellsRevealed > width * height - mineCount ||
+        (gameWon && safeCellsRevealed !== width * height - mineCount)) return;
+    Object.assign(user, { gameOver: true, gameWon, mines: minesRemaining, time: seconds,
+      correctFlags, safeCellsRevealed });
     updatePlayers(room);
   });
 });

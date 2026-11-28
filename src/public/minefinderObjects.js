@@ -382,6 +382,7 @@ class Minefield {
         this.flaggedCells = 0;
         this.gameOver = false;
         this.minesPlaced = false;
+        this.result = null;
 
         for (let x = 0; x < this.width; x += 1){
             for (let y = 0; y < this.height; y += 1){
@@ -429,6 +430,11 @@ class Minefield {
     endGame(win){
         this.gameWon = win;
         this.gameTicker.stop();
+        // Capture progress before loss reveals mines or a win automatically flags them.
+        this.result = {
+            correctFlags: [...this.board.values()].filter(cell => cell.flagged && cell.value === "M").length,
+            safeCellsRevealed: [...this.board.values()].filter(cell => cell.revealed && cell.value !== "M").length
+        };
         this.revealMines(win);
         if (win === true){
             this.header.mineTracker.updateRemainingMines(0);

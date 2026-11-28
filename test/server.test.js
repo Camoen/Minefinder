@@ -117,12 +117,12 @@ test('enforces room membership and leadership, cleans up on disconnect', async (
   assert.equal(players.late.spectator, true);
   spectator.emit('game-finished', 'leader', 'test-room', true, 0, 1);
   const finished = playerUpdate(guest, users => users.guest?.gameOver === true);
-  guest.emit('game-finished', 'leader', 'test-room', false, 4, '5');
+  guest.emit('game-finished', 'leader', 'test-room', false, 4, '5', { correctFlags: 0, safeCellsRevealed: 100 });
   players = await finished;
   assert.equal(players.guest.gameOver, true);
   assert.equal(players.leader.gameOver, undefined);
   const winners = playerUpdate(guest, users => users.leader?.overallWinner !== undefined);
-  leader.emit('game-finished', 'leader', 'test-room', true, 2, '6');
+  leader.emit('game-finished', 'leader', 'test-room', true, 2, '6', { correctFlags: 0, safeCellsRevealed: 216 });
   const result = await winners;
   assert.equal(result.leader.overallWinner, true);
   assert.equal(result.guest.overallWinner, false);
@@ -143,6 +143,84 @@ test('enforces room membership and leadership, cleans up on disconnect', async (
   const empty = event(spectator, 'update-room-list');
   spectator.emit('user-left-room', 'test-room');
   assert.deepEqual(await empty, []);
+});
+
+test('when all players lose, rank correct flags, then safe cells, then time and allow ties', async () => {
+  const leader = await connect();
+  const guest = await connect();
+  await register(leader, 'rank-leader');
+  await register(guest, 'rank-guest');
+  const created = event(leader, 'room-created-success');
+  leader.emit('room-created', 'rank-room');
+  await created;
+  await join(guest, 'rank-room');
+  const mines = Array.from({ length: 10 }, (_, i) => `${i % 8 + 1}|1`);
+  // Use unique valid positions.
+  mines[8] = '1|2';
+  mines[9] = '2|2';
+  const board = event(guest, 'update-game-board');
+  leader.emit('game-board-created', 'rank-leader', 'rank-room', { safe: '0|0', mines });
+  await board;
+
+  const invalid = playerUpdate(leader, users => users['rank-guest']?.gameOver === true);
+  guest.emit('game-finished', 'rank-guest', 'rank-room', false, 8, '5', { correctFlags: 3, safeCellsRevealed: 20 });
+  // Invalid: 3 correct flags cannot fit within 2 flags placed.
+  guest.emit('game-finished', 'rank-guest', 'rank-room', false, 7, '5', { correctFlags: 3, safeCellsRevealed: 20 });
+  let players = await invalid;
+  assert.equal(players['rank-guest'].mines, 7);
+  const winners = playerUpdate(guest, users => users['rank-leader']?.overallWinner !== undefined);
+  leader.emit('game-finished', 'rank-leader', 'rank-room', false, 5, '1', { correctFlags: 2, safeCellsRevealed: 60 });
+  players = await winners;
+  assert.equal(players['rank-guest'].overallWinner, true);
+  assert.equal(players['rank-leader'].overallWinner, false);
+
+  const reset = playerUpdate(guest, users => users['rank-leader']?.gameOver === undefined);
+  leader.emit('game-board-reset', 'rank-leader', 'rank-room', 'beginner');
+  await reset;
+  const nextBoard = event(guest, 'update-game-board');
+  leader.emit('game-board-created', 'rank-leader', 'rank-room', { safe: '0|0', mines });
+  await nextBoard;
+  const guestDone = playerUpdate(leader, users => users['rank-guest']?.gameOver === true);
+  guest.emit('game-finished', 'rank-guest', 'rank-room', false, 8, '8', { correctFlags: 2, safeCellsRevealed: 20 });
+  await guestDone;
+  const best = playerUpdate(guest, users => users['rank-leader']?.overallWinner !== undefined);
+  leader.emit('game-finished', 'rank-leader', 'rank-room', false, 7, '10', { correctFlags: 2, safeCellsRevealed: 21 });
+  players = await best;
+  assert.equal(players['rank-leader'].overallWinner, true);
+  assert.equal(players['rank-guest'].overallWinner, false);
+
+  const resetAgain = playerUpdate(guest, users => users['rank-leader']?.gameOver === undefined);
+  leader.emit('game-board-reset', 'rank-leader', 'rank-room', 'beginner');
+  await resetAgain;
+  const lastBoard = event(guest, 'update-game-board');
+  leader.emit('game-board-created', 'rank-leader', 'rank-room', { safe: '0|0', mines });
+  await lastBoard;
+  const guestFinished = playerUpdate(leader, users => users['rank-guest']?.gameOver === true);
+  guest.emit('game-finished', 'rank-guest', 'rank-room', false, 8, '10', { correctFlags: 2, safeCellsRevealed: 20 });
+  await guestFinished;
+  const faster = playerUpdate(guest, users => users['rank-leader']?.overallWinner !== undefined);
+  leader.emit('game-finished', 'rank-leader', 'rank-room', false, 8, '9', { correctFlags: 2, safeCellsRevealed: 20 });
+  players = await faster;
+  assert.equal(players['rank-leader'].overallWinner, true);
+  assert.equal(players['rank-guest'].overallWinner, false);
+
+  const finalReset = playerUpdate(guest, users => users['rank-leader']?.gameOver === undefined);
+  leader.emit('game-board-reset', 'rank-leader', 'rank-room', 'beginner');
+  await finalReset;
+  const tieBoard = event(guest, 'update-game-board');
+  leader.emit('game-board-created', 'rank-leader', 'rank-room', { safe: '0|0', mines });
+  await tieBoard;
+  const tiedGuest = playerUpdate(leader, users => users['rank-guest']?.gameOver === true);
+  guest.emit('game-finished', 'rank-guest', 'rank-room', false, 8, '9', { correctFlags: 2, safeCellsRevealed: 20 });
+  await tiedGuest;
+  const tied = playerUpdate(guest, users => users['rank-leader']?.overallWinner !== undefined);
+  leader.emit('game-finished', 'rank-leader', 'rank-room', false, 8, '9', { correctFlags: 2, safeCellsRevealed: 20 });
+  players = await tied;
+  assert.equal(players['rank-leader'].overallWinner, true);
+  assert.equal(players['rank-guest'].overallWinner, true);
+
+  leader.disconnect();
+  guest.disconnect();
 });
 
 test('room creation joins its owner and disconnect removes the room', async () => {

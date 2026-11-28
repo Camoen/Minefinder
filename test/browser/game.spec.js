@@ -241,16 +241,45 @@ test('scoreboard distinguishes board outcome from best score', async ({ browser 
     await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
 
     // Send terminal results through the normal client socket to exercise the scoreboard.
-    await leader.evaluate(() => socket.emit('game-finished', 'score-leader', 'score-room', true, 3, '10'));
-    await guest.evaluate(() => socket.emit('game-finished', 'score-guest', 'score-room', false, 2, '12'));
-    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['score-leader']?.overallWinner)).toBe(false);
+    await leader.evaluate(() => socket.emit('game-finished', 'score-leader', 'score-room', true, 3, '10', { correctFlags: 7, safeCellsRevealed: 71 }));
+    await guest.evaluate(() => socket.emit('game-finished', 'score-guest', 'score-room', false, 2, '12', { correctFlags: 8, safeCellsRevealed: 60 }));
+    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['score-guest (you)']?.overallWinner)).toBe(false);
     const statuses = await guest.evaluate(() => vueApp.playerStatuses);
     expect(statuses['score-leader'].gameWon).toBe('WON');
     expect(statuses['score-guest (you)'].gameWon).toBe('LOST');
-    expect(statuses['score-guest (you)'].overallWinner).toBe(true);
+    expect(statuses['score-leader'].overallWinner).toBe(true);
     await expect(guest.locator('#roomScoreboard')).toContainText('Best score');
     expect(leaderErrors).toEqual([]);
     expect(guestErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await guest.close();
+  }
+});
+
+test('two real board losses award best score to more correct flags', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const guest = await browser.newPage();
+  const errors = [watchErrors(leader), watchErrors(guest)];
+  try {
+    await login(leader, 'loss-leader');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('loss-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await login(guest, 'loss-guest');
+    await guest.getByRole('button', { name: 'loss-room' }).click();
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
+    const mines = await guest.evaluate(() => [...minefield.board.values()].filter(cell => cell.value === 'M').slice(0, 2).map(cell => ({ x: cell.xCoord + 25, y: cell.yCoord + 125 })));
+    await guest.locator('canvas').click({ position: mines[0], button: 'right' });
+    await guest.locator('canvas').click({ position: mines[1] });
+    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['loss-guest (you)']?.gameOver)).toBe(true);
+    await leader.locator('canvas').click({ position: mines[0] });
+    await expect.poll(() => guest.evaluate(() => vueApp.playerStatuses['loss-guest (you)']?.overallWinner)).toBe(true);
+    const statuses = await guest.evaluate(() => vueApp.playerStatuses);
+    expect(statuses['loss-leader'].gameWon).toBe('LOST');
+    expect(statuses['loss-guest (you)'].gameWon).toBe('LOST');
+    expect(statuses['loss-leader'].overallWinner).toBe(false);
+    expect(errors).toEqual([[], []]);
   } finally {
     await leader.close();
     await guest.close();
