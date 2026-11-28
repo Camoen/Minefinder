@@ -303,3 +303,30 @@ test('forms reject whitespace and names beyond the server limit', async ({ page 
   await expect(create).toBeDisabled();
   expect(errors).toEqual([]);
 });
+
+test('touch players can toggle flag mode to flag and unflag cells', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  try {
+    await loadGame(page);
+    await page.getByRole('button', { name: 'Individual' }).click();
+    await page.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => page.evaluate(() => minefield.minesPlaced)).toBe(true);
+    const cellKey = await page.evaluate(() => [...minefield.board.values()].find(cell => !cell.revealed)?.cellKey);
+    expect(cellKey).toBeTruthy();
+    const [x, y] = cellKey.split('|').map(Number);
+    const flagButton = page.getByRole('button', { name: /Flag mode/ });
+    await flagButton.click();
+    await expect(flagButton).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('canvas').click({ position: { x: 25 + 40 * x, y: 125 + 40 * y } });
+    await expect.poll(() => page.evaluate(key => minefield.board.get(key).flagged, cellKey)).toBe(true);
+    await page.locator('canvas').click({ position: { x: 25 + 40 * x, y: 125 + 40 * y } });
+    await expect.poll(() => page.evaluate(key => minefield.board.get(key).flagged, cellKey)).toBe(false);
+    await flagButton.click();
+    await expect(flagButton).toHaveAttribute('aria-pressed', 'false');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

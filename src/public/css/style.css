@@ -19,6 +19,7 @@ body { margin: 0; background: #5f9ea0; }
 
 #gameContainer { width: 100%; text-align: center; }
 .game-hint { margin: 0 0 12px; }
+.flag-toggle { margin-bottom: 12px; }
 .board-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 8px; }
 #game { width: max-content; margin: auto; }
 #game canvas { display: block; }

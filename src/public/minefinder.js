@@ -15,6 +15,7 @@ const vueApp = Vue.createApp({
     data() { return {
     gameModes: ["Individual", "Multiplayer"],
     gameStarted: false,
+    flagMode: false,
     loggedIn: false,
     modeSelected: null,
     players: {},
@@ -188,6 +189,10 @@ gameDiv.appendChild(app.view);
 // On left click, reveal cells on game board
 app.stage.on('mouseup', function(mouseData) {
     console.log('X', mouseData.data.global.x, 'Y', mouseData.data.global.y);
+    if (vueApp.flagMode && vueApp.gameStarted) {
+        flagAt(mouseData.data.global.x, mouseData.data.global.y);
+        return;
+    }
     // User may start or reset a game if (1) they're in individual mode or (2) they're the room leader
     let userMayControlGame = false;
     if (vueApp.roomSelected == null || vueApp.userIsLeader == true){
@@ -223,10 +228,9 @@ app.stage.on('mouseup', function(mouseData) {
 });
 
 // On right click, flag a cell
-app.stage.on('rightdown', function(mouseData) {
+function flagAt(x, y) {
     if (vueApp.gameStarted){
-        console.log('X', mouseData.data.global.x, 'Y', mouseData.data.global.y);
-        let cellFlagged = minefield.flagCell(mouseData.data.global.x, mouseData.data.global.y);
+        let cellFlagged = minefield.flagCell(x, y);
         if (vueApp.roomSelected !== null && cellFlagged){
             socket.emit('game-cell-flagged',
                         vueApp.username,
@@ -234,6 +238,10 @@ app.stage.on('rightdown', function(mouseData) {
                         minefield.mines - minefield.flaggedCells);
         }
     }
+}
+
+app.stage.on('rightdown', function(mouseData) {
+    flagAt(mouseData.data.global.x, mouseData.data.global.y);
 });
 
 // Prevent context menu on right click

@@ -81,7 +81,12 @@
             </div>
           </div>
           <div id="gameContainer" v-show="modeSelected === gameModes[0] || roomSelected !== null">
-            <p class="game-hint">Left-click to reveal · Right-click to flag · Select a difficulty or New Game above the board</p>
+            <p class="game-hint">Click or tap to reveal · Right-click or use flag mode to flag · Choose a difficulty or New Game above the board</p>
+            <v-btn v-if="modeSelected === gameModes[0] || roomSelected !== null"
+              class="flag-toggle" :color="flagMode ? 'warning' : undefined"
+              :aria-pressed="flagMode" @click="flagMode = !flagMode">
+              {{flagMode ? 'Flag mode on · tap to turn off' : 'Flag mode · tap to flag'}}
+            </v-btn>
             <div class="board-scroll"><div id="game"></div></div>
             <v-btn
               block
