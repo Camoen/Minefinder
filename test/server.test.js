@@ -77,7 +77,6 @@ test('enforces room membership and leadership, cleans up on disconnect', async (
   const list = event(leader, 'update-room-list');
   leader.emit('room-created', 'test-room');
   assert.deepEqual(await list, ['test-room']);
-  await join(leader, 'test-room');
   let players = await join(guest, 'test-room');
   assert.equal(players.leader.leader, true);
   assert.equal(players.guest.leader, false);
@@ -139,4 +138,22 @@ test('enforces room membership and leadership, cleans up on disconnect', async (
   const empty = event(spectator, 'update-room-list');
   spectator.emit('user-left-room', 'test-room');
   assert.deepEqual(await empty, []);
+});
+
+test('room creation joins its owner and disconnect removes the room', async () => {
+  const owner = await connect();
+  const observer = await connect();
+  await register(owner, 'atomic-owner');
+  await register(observer, 'atomic-observer');
+  const created = event(owner, 'room-created-success');
+  const available = event(observer, 'update-room-list');
+  owner.emit('room-created', 'temporary-room');
+  assert.equal(await created, 'temporary-room');
+  assert.deepEqual(await available, ['temporary-room']);
+  const rejected = event(owner, 'room-error');
+  owner.emit('room-created', 'second-room');
+  await rejected;
+  const emptied = event(observer, 'update-room-list');
+  owner.disconnect();
+  assert.deepEqual(await emptied, []);
 });

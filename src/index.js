@@ -94,16 +94,21 @@ socketio.on('connection', socket => {
   });
 
   socket.on('room-created', roomName => {
-    if (!socket.username || !validName(roomName) || rooms.has(roomName)) {
+    if (!socket.username || socket.roomName || !validName(roomName) || rooms.has(roomName)) {
       socket.emit('room-error', 'Room name is invalid or already in use.');
       return;
     }
-    rooms.set(roomName, {
-      channel: `room:${roomName}`, users: Object.create(null), leader: null,
+    const room = {
+      channel: `room:${roomName}`, users: Object.create(null), leader: socket.username,
       gameStarted: false, mode: 'beginner'
-    });
+    };
+    room.users[socket.username] = { leader: true, mines: 0 };
+    rooms.set(roomName, room);
+    socket.roomName = roomName;
+    socket.join(room.channel);
     socket.emit('room-created-success', roomName);
     roomList();
+    updatePlayers(room);
   });
 
   socket.on('user-joined-room', roomName => {

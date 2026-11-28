@@ -95,7 +95,8 @@ const vueApp = new Vue({
     });
 
     socket.on('room-created-success', room => {
-        this.selectRoom(room);
+        this.roomSelected = room;
+        this.errorMessage = '';
     });
 
     socket.on('room-error', message => {
