@@ -12,6 +12,13 @@ class Cell {
         this.xCoord = xCoord;
         this.yCoord = yCoord;
         this.drawCell();
+        this.square.eventMode = 'static';
+        this.square.on('mouseenter', () => {
+            this.square.tint = 0x880808;
+        });
+        this.square.on('mouseleave', () => {
+            this.square.tint = 0xFFFFFF;
+        });
 
         this.textStyle = new PIXI.TextStyle({
             fontFamily: "Courier New",
@@ -36,14 +43,6 @@ class Cell {
             .drawRect(0, 0, this.cellSize, this.cellSize)
             .endFill();
 
-        square.eventMode = 'static';
-        square.on('mouseenter', function() {
-            square.tint = 0x880808;
-        })
-        square.on('mouseleave', function() {
-            square.tint = 0xFFFFFF;
-        })
-        this.square = square;
     }
 
     /**

@@ -66,6 +66,31 @@ test('changing difficulty resizes the board and highlights only the selected mod
   expect(errors).toEqual([]);
 });
 
+test('repeated flagging does not accumulate hover listeners', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Individual' }).click();
+  await page.locator('canvas').click({ position: { x: 25, y: 125 } });
+  const key = await page.evaluate(() => [...minefield.board.values()].find(cell => !cell.revealed)?.cellKey);
+  expect(key).toBeTruthy();
+  const [x, y] = key.split('|').map(Number);
+  const canvas = page.locator('canvas');
+  for (let i = 0; i < 6; i++) {
+    await canvas.click({ position: { x: 25 + 40 * x, y: 125 + 40 * y }, button: 'right' });
+  }
+  const state = await page.evaluate(cellKey => {
+    const cell = minefield.board.get(cellKey);
+    return {
+      flagged: cell.flagged,
+      remaining: minefield.flaggedCells,
+      enterListeners: cell.square.listenerCount('mouseenter'),
+      leaveListeners: cell.square.listenerCount('mouseleave')
+    };
+  }, key);
+  expect(state).toEqual({ flagged: false, remaining: 0, enterListeners: 1, leaveListeners: 1 });
+  expect(errors).toEqual([]);
+});
+
 async function login(page, username) {
   await loadGame(page);
   await page.getByRole('button', { name: 'Multiplayer' }).click();
