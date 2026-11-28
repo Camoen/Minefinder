@@ -44,6 +44,8 @@ const vueApp = Vue.createApp({
             Object.entries(this.players).forEach(([key, value]) => {
                 playerStatuses[key] = {};
                 playerStatuses[key]["mines"] = value["mines"];
+                playerStatuses[key]["correctFlags"] = value["correctFlags"];
+                playerStatuses[key]["safeCellsRevealed"] = value["safeCellsRevealed"];
                 playerStatuses[key]["spectator"] = value["spectator"] === true;
                 if ("gameOver" in value && value["gameOver"] == true){
                     playerStatuses[key]["gameOver"] = true;

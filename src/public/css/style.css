@@ -1,35 +1,47 @@
 [v-cloak] { display: none; }
 
-body { margin: 0; background: #5f9ea0; }
+body { margin: 0; background: #406f78; }
 
-.layout { width: min(100%, 1320px); margin: 0 auto; padding: 20px 16px 48px; }
-.page-heading { text-align: center; margin-bottom: 20px; }
+.layout { width: min(100%, 1480px); margin: 0 auto; padding: 24px 20px 48px; }
+.page-heading { text-align: center; margin-bottom: 24px; }
 .page-heading h1 { font-size: clamp(2rem, 5vw, 3rem); }
-.page-heading p { font-size: 1rem; }
+.page-heading p { font-size: 1rem; margin-top: 4px; }
 .notice { max-width: 640px; margin: 0 auto 16px; padding: 12px 16px; background: #fff3ed; color: #842500; border-left: 4px solid #842500; border-radius: 4px; }
-.flex-container { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.flex-container { display: flex; flex-direction: column; align-items: center; gap: 24px; }
 .no-uppercase { text-transform: unset !important; }
 
-#roomSelection, #roomScoreboard, .mode-navigation { width: min(100%, 640px); }
+#roomSelection, .mode-navigation { width: min(100%, 640px); }
 #roomSelection, #roomScoreboard { padding: 20px; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px #1236; }
-#roomSelection { color: #20333a; --v-theme-on-surface: 32, 51, 58; }
+#roomSelection, #roomScoreboard { color: #20333a; --v-theme-on-surface: 32, 51, 58; }
 #roomSelection h2, #roomScoreboard h2 { margin-bottom: 8px; }
 .room-list { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
 .room-list p { margin: 0; }
 #roomSelection form .v-btn, #roomSelection > div > .v-btn { margin-top: 10px; }
 
-#gameContainer { width: 100%; text-align: center; }
+.play-area { width: 100%; display: flex; align-items: flex-start; justify-content: center; flex-wrap: wrap; gap: 24px; }
+#gameContainer { min-width: 0; max-width: 100%; text-align: center; }
 .game-hint { margin: 0 0 12px; }
-.flag-toggle { margin-bottom: 12px; }
+.game-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .board-scroll { max-width: 100%; overflow-x: auto; padding-bottom: 8px; }
 #game { width: max-content; margin: auto; }
 #game canvas { display: block; }
-#gameContainer > .v-btn { width: min(100%, 640px); margin-top: 12px; }
+.board-tip { margin-top: 8px; font-size: .9rem; }
 
-.score-row { padding: 12px; border-top: 1px solid #ddd; overflow-wrap: anywhere; }
+#roomScoreboard { width: min(100%, 320px); margin: 0; text-align: left; }
+.score-hint { font-size: .9rem; line-height: 1.4; margin-bottom: 12px; }
+.score-row { padding: 14px 0; border-top: 1px solid #d6e1e1; overflow-wrap: anywhere; line-height: 1.5; }
 .score-name { font-weight: 700; }
+.score-result { display: inline-block; margin-right: 8px; }
+.best-score { display: inline-block; color: #784900; }
 .result-win { color: #146b33; font-weight: 700; }
 .result-loss { color: #9b2525; font-weight: 700; }
 .mode-navigation { text-align: center; }
 .mode-navigation h2 { margin-bottom: 12px; }
 .mode-navigation .v-btn { margin: 4px; }
+
+@media (max-width: 720px) {
+  .layout { padding: 16px 12px 36px; }
+  .play-area { gap: 16px; }
+  #gameContainer { width: 100%; }
+  #roomScoreboard { width: min(100%, 640px); }
+}

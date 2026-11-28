@@ -180,7 +180,7 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
     await login(late, 'late-player');
     await late.getByRole('button', { name: 'late-room' }).click();
     await expect(late.locator('p[role="alert"]')).toContainText('Wait for the leader');
-    await expect(late.locator('#roomScoreboard')).toContainText('waiting for next round');
+    await expect(late.locator('#roomScoreboard')).toContainText(/waiting for next round/i);
     await expect.poll(() => late.evaluate(() => vueApp.gameStarted)).toBe(false);
 
     await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
@@ -279,10 +279,62 @@ test('two real board losses award best score to more correct flags', async ({ br
     expect(statuses['loss-leader'].gameWon).toBe('LOST');
     expect(statuses['loss-guest (you)'].gameWon).toBe('LOST');
     expect(statuses['loss-leader'].overallWinner).toBe(false);
+    const score = guest.locator('#roomScoreboard');
+    await expect(score).toContainText('1 correct flags');
+    await expect(score).toContainText('safe cells');
+    await expect(score).toContainText('Best score');
+    await expect(score).not.toContainText('undefined');
     expect(errors).toEqual([[], []]);
   } finally {
     await leader.close();
     await guest.close();
+  }
+});
+
+test('desktop multiplayer keeps the scoreboard beside the board with readable results', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 1250, height: 850 });
+  await login(page, 'layout-player');
+  await page.getByRole('textbox', { name: 'Room Name' }).fill('layout-room');
+  await page.getByRole('button', { name: 'Create Room' }).click();
+  const board = page.locator('#gameContainer');
+  const scoreboard = page.locator('#roomScoreboard');
+  await expect(board).toBeVisible();
+  await expect(scoreboard).toContainText('layout-player');
+  await page.locator('canvas').click({ position: { x: 180, y: 15 } });
+  await expect.poll(() => page.evaluate(() => minefield.board.size)).toBe(256);
+  const boardBox = await board.boundingBox();
+  const scoreBox = await scoreboard.boundingBox();
+  expect(scoreBox.x).toBeGreaterThan(boardBox.x + boardBox.width);
+  expect(Math.abs(scoreBox.y - boardBox.y)).toBeLessThan(30);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1250);
+  const colors = await scoreboard.evaluate(el => ({
+    foreground: getComputedStyle(el).color,
+    background: getComputedStyle(el).backgroundColor
+  }));
+  expect(colors.foreground).not.toMatch(/rgba?\(255, 255, 255/);
+  expect(colors.background).toBe('rgb(255, 255, 255)');
+  expect(errors).toEqual([]);
+});
+
+test('mobile multiplayer stacks the scoreboard below a scrollable board', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  const errors = watchErrors(page);
+  try {
+    await login(page, 'mobile-player');
+    await page.getByRole('textbox', { name: 'Room Name' }).fill('mobile-room');
+    await page.getByRole('button', { name: 'Create Room' }).click();
+    await page.locator('canvas').click({ position: { x: 180, y: 15 } });
+    await expect.poll(() => page.evaluate(() => minefield.board.size)).toBe(256);
+    const boardBox = await page.locator('#gameContainer').boundingBox();
+    const scoreBox = await page.locator('#roomScoreboard').boundingBox();
+    expect(scoreBox.y).toBeGreaterThanOrEqual(boardBox.y + boardBox.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expect(page.getByRole('button', { name: 'Leave Room' })).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
   }
 });
 

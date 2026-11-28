@@ -80,37 +80,35 @@
               </v-form>
             </div>
           </div>
-          <div id="gameContainer" v-show="modeSelected === gameModes[0] || roomSelected !== null">
-            <p class="game-hint">Click or tap to reveal · Right-click or use flag mode to flag · Choose a difficulty or New Game above the board</p>
-            <v-btn v-if="modeSelected === gameModes[0] || roomSelected !== null"
-              class="flag-toggle" :color="flagMode ? 'warning' : undefined"
-              :aria-pressed="flagMode" @click="flagMode = !flagMode">
-              {{flagMode ? 'Flag mode on · tap to turn off' : 'Flag mode · tap to flag'}}
-            </v-btn>
-            <div class="board-scroll"><div id="game"></div></div>
-            <v-btn
-              block
-              color="success"
-              size="large"
-              type="submit"
-              variant="elevated"
-              @click="leaveRoom()"
-              v-show="roomSelected !== null">Leave Room</v-btn>
+          <div class="play-area" v-show="modeSelected === gameModes[0] || roomSelected !== null">
+            <div id="gameContainer">
+              <p class="game-hint">Click or tap to reveal · Right-click or use flag mode to flag</p>
+              <div class="game-controls">
+                <v-btn class="flag-toggle" :color="flagMode ? 'warning' : undefined"
+                  :aria-pressed="flagMode" @click="flagMode = !flagMode">
+                  {{flagMode ? 'Flag mode on · tap to turn off' : 'Flag mode · tap to flag'}}
+                </v-btn>
+                <v-btn v-if="roomSelected !== null" variant="tonal" @click="leaveRoom()">Leave Room</v-btn>
+              </div>
+              <div class="board-scroll"><div id="game"></div></div>
+              <p class="board-tip">Choose a difficulty or New Game above the board.</p>
             </div>
+            <section id="roomScoreboard" v-show="roomSelected !== null" aria-label="Scores">
+              <h2>Scores</h2>
+              <p class="score-hint">Best score: clear the board, or flag the most mines and reveal the most safe cells.</p>
+              <div class="score-row" v-for="(value, key) in playerStatuses" :key="key">
+                <div class="score-name"><span v-if="value.leader" title="Room leader">👑 </span>{{key}}</div>
+                <div v-if="value.spectator">Waiting for next round</div>
+                <template v-else-if="value.gameOver">
+                  <span class="score-result" :class="value.gameWon === 'WON' ? 'result-win' : 'result-loss'">{{value.gameWon}}</span>
+                  <strong v-if="value.overallWinner" class="best-score">Best score 🏆</strong>
+                  <div>{{value.correctFlags}} correct flags · {{value.safeCellsRevealed}} safe cells</div>
+                  <div>{{value.time}} seconds</div>
+                </template>
+                <div v-else>{{value.mines}} mines remaining</div>
+              </div>
+            </section>
           </div>
-          <section id="roomScoreboard" v-show="roomSelected !== null" aria-label="Scores">
-            <h2>Scores</h2>
-            <div class="score-row" v-for="(value, key) in playerStatuses" :key="key">
-              <div class="score-name"><span v-if="value.leader" title="Room leader">👑 </span>{{key}}</div>
-              <div v-if="value.spectator">waiting for next round</div>
-              <template v-else-if="value.gameOver">
-                <span :class="value.gameWon === 'WON' ? 'result-win' : 'result-loss'">{{value.gameWon}}</span>
-                <span>{{value.mines}} mines remaining · {{value.time}} seconds</span>
-                <strong v-if="value.overallWinner">Best score 🏆</strong>
-              </template>
-              <div v-else>{{value.mines}} mines remaining</div>
-            </div>
-          </section>
           <nav class="mode-navigation" aria-label="Game mode">
             <div v-if="modeSelected !== null" v-cloak>
               <h2>{{modeSelected}}</h2>
