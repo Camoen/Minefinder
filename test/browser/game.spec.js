@@ -304,6 +304,44 @@ test('forms reject whitespace and names beyond the server limit', async ({ page 
   expect(errors).toEqual([]);
 });
 
+test('username and room fields show readable text, hints, and cursor on the white card', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  await page.getByRole('button', { name: 'Multiplayer' }).click();
+
+  async function expectReadableField(name, value) {
+    const input = page.getByRole('textbox', { name });
+    await expect(input).toBeVisible();
+    await input.focus();
+    await input.fill(value);
+    await expect(input).toHaveValue(value);
+    const colors = await input.evaluate(element => {
+      const field = element.closest('.v-input');
+      const label = field.querySelector('.v-label');
+      const hint = field.querySelector('.v-messages');
+      return {
+        text: getComputedStyle(element).color,
+        caret: getComputedStyle(element).caretColor,
+        placeholder: getComputedStyle(element, '::placeholder').color,
+        label: getComputedStyle(label).color,
+        hint: getComputedStyle(hint).color,
+        background: getComputedStyle(document.querySelector('#roomSelection')).backgroundColor
+      };
+    });
+    // This card is white; white-on-white text or a white caret is invisible.
+    expect(colors.background).toBe('rgb(255, 255, 255)');
+    for (const color of ['text', 'caret', 'placeholder', 'label', 'hint']) {
+      expect(colors[color], `${name} ${color}`).not.toMatch(/rgba?\(255, 255, 255/);
+    }
+  }
+
+  await expectReadableField('Username', 'visible-player');
+  await page.getByRole('button', { name: 'Select Username' }).click();
+  await expect(page.getByText('Hello, visible-player!')).toBeVisible();
+  await expectReadableField('Room Name', 'visible-room');
+  expect(errors).toEqual([]);
+});
+
 test('touch players can toggle flag mode to flag and unflag cells', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();

@@ -12,6 +12,7 @@ body { margin: 0; background: #5f9ea0; }
 
 #roomSelection, #roomScoreboard, .mode-navigation { width: min(100%, 640px); }
 #roomSelection, #roomScoreboard { padding: 20px; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px #1236; }
+#roomSelection { color: #20333a; --v-theme-on-surface: 32, 51, 58; }
 #roomSelection h2, #roomScoreboard h2 { margin-bottom: 8px; }
 .room-list { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
 .room-list p { margin: 0; }
