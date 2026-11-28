@@ -15,6 +15,7 @@ const vueApp = Vue.createApp({
     data() { return {
     gameModes: ["Individual", "Multiplayer"],
     gameStarted: false,
+    roomInProgress: false,
     flagMode: false,
     loggedIn: false,
     modeSelected: null,
@@ -30,6 +31,9 @@ const vueApp = Vue.createApp({
     }; },
 
     computed: {
+        isSpectator() {
+            return this.players[`${this.username} (you)`]?.spectator === true;
+        },
         /**
          * Build a dictionary of all player statuses in the room.
          * Returned dict includes the following:
@@ -95,7 +99,6 @@ const vueApp = Vue.createApp({
 
     socket.on('room-game-in-progress', () => {
         this.gameStarted = false;
-        this.errorMessage = 'A round is in progress. Wait for the leader to start a new game.';
     });
 
     socket.on('room-mode', mode => {
@@ -122,7 +125,8 @@ const vueApp = Vue.createApp({
         this.errorMessage = '';
     });
 
-    socket.on('update-players-in-room', (playersDict) => {
+    socket.on('update-players-in-room', (playersDict, status) => {
+        this.roomInProgress = status?.roundInProgress === true;
         let playerName = this.username + " (you)";
         this.players = { ...playersDict };
         if (Object.hasOwn(this.players, this.username)) {
@@ -174,6 +178,8 @@ const vueApp = Vue.createApp({
         this.roomSelected = null;
         this.errorMessage = '';
         this.gameStarted = false;
+        this.roomInProgress = false;
+        this.players = {};
         this.flagMode = false;
         minefield.createNewGame();
         updateHeaderControls();

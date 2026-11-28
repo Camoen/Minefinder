@@ -19,6 +19,9 @@
             <p>Clear the field. Keep an eye on the mines.</p>
           </header>
           <p v-if="errorMessage" role="alert" class="notice">{{errorMessage}}</p>
+          <p v-if="roomSelected !== null && isSpectator" role="status" class="notice">
+            {{roomInProgress ? 'A round is in progress.' : 'The round has finished.'}} Wait for the leader to start a new game.
+          </p>
           <div class="flex-container">
           <div id="roomSelection" v-show="modeSelected === gameModes[1] && roomSelected === null">
             <div v-if="loggedIn" v-cloak>

@@ -194,6 +194,34 @@ test('promoted guest gains visible difficulty and new game controls', async ({ b
   }
 });
 
+test('promoted spectator receives a fresh round when the only active player leaves', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const spectator = await browser.newPage();
+  const errors = [watchErrors(leader), watchErrors(spectator)];
+  try {
+    await login(leader, 'orphan-browser-leader');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('orphan-browser-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => leader.evaluate(() => minefield.minesPlaced)).toBe(true);
+    await login(spectator, 'orphan-browser-spectator');
+    await spectator.getByRole('button', { name: 'orphan-browser-room' }).click();
+    await expect(spectator.locator('p[role="status"]')).toContainText('round is in progress');
+    await expect(spectator.locator('#roomScoreboard')).toContainText('Waiting for next round');
+    await leader.getByRole('button', { name: 'Leave Room' }).click();
+    await expect.poll(() => spectator.evaluate(() => vueApp.userIsLeader)).toBe(true);
+    await expect(spectator.locator('p[role="status"]')).toHaveCount(0);
+    await expect(spectator.locator('#roomScoreboard')).not.toContainText('Waiting for next round');
+    await expect.poll(() => spectator.evaluate(() => minefield.minesPlaced)).toBe(false);
+    await spectator.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => spectator.evaluate(() => minefield.minesPlaced)).toBe(true);
+    expect(errors).toEqual([[], []]);
+  } finally {
+    await leader.close();
+    await spectator.close();
+  }
+});
+
 test('late joiner waits for the next round, then plays after reset', async ({ browser }) => {
   const leader = await browser.newPage();
   const late = await browser.newPage();
@@ -209,20 +237,48 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
 
     await login(late, 'late-player');
     await late.getByRole('button', { name: 'late-room' }).click();
-    await expect(late.locator('p[role="alert"]')).toContainText('Wait for the leader');
+    await expect(late.locator('p[role="status"]')).toContainText('Wait for the leader');
     await expect(late.locator('#roomScoreboard')).toContainText(/waiting for next round/i);
     await expect.poll(() => late.evaluate(() => vueApp.gameStarted)).toBe(false);
 
     await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
     await expect.poll(() => late.evaluate(() => vueApp.playerStatuses['late-player (you)']?.spectator)).toBe(false);
-    await expect(late.locator('p[role="alert"]')).toHaveCount(0);
+    await expect(late.locator('p[role="status"]')).toHaveCount(0);
     await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(false);
     await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
     await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(true);
-    await expect(late.locator('p[role="alert"]')).toHaveCount(0);
+    await expect(late.locator('p[role="status"]')).toHaveCount(0);
     expect(await late.evaluate(() => minefield.header.newGameButton.visible)).toBe(false);
     expect(leaderErrors).toEqual([]);
     expect(lateErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await late.close();
+  }
+});
+
+test('late joiner sees finished-round status after the last player loses', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const late = await browser.newPage();
+  const errors = [watchErrors(leader), watchErrors(late)];
+  try {
+    await login(leader, 'finished-leader');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('finished-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    const mine = await leader.evaluate(() => {
+      const cell = [...minefield.board.values()].find(entry => entry.value === 'M');
+      return { x: cell.xCoord + 25, y: cell.yCoord + 125 };
+    });
+    await leader.locator('canvas').click({ position: mine });
+    await expect.poll(() => leader.evaluate(() => vueApp.playerStatuses['finished-leader (you)']?.gameOver)).toBe(true);
+    await login(late, 'finished-spectator');
+    await late.getByRole('button', { name: 'finished-room' }).click();
+    await expect(late.locator('p[role="status"]')).toContainText('round has finished');
+    await expect(late.locator('p[role="status"]')).not.toContainText('in progress');
+    await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
+    await expect(late.locator('p[role="status"]')).toHaveCount(0);
+    expect(errors).toEqual([[], []]);
   } finally {
     await leader.close();
     await late.close();

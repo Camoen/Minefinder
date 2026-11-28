@@ -240,3 +240,74 @@ test('room creation joins its owner and disconnect removes the room', async () =
   owner.disconnect();
   assert.deepEqual(await emptied, []);
 });
+
+test('last active player leaving resets a spectator-only room before promotion', async () => {
+  const leader = await connect();
+  const spectator = await connect();
+  await register(leader, 'orphan-leader');
+  await register(spectator, 'orphan-spectator');
+  const created = event(leader, 'room-created-success');
+  leader.emit('room-created', 'orphan-room');
+  await created;
+  const mines = [...Array.from({ length: 8 }, (_, i) => `${i + 1}|1`), '1|2', '2|2'];
+  const started = playerUpdate(leader, users => users['orphan-leader']?.mines === 10);
+  leader.emit('game-board-created', 'orphan-leader', 'orphan-room', { safe: '0|0', mines });
+  await started;
+  const notice = event(spectator, 'room-game-in-progress');
+  const joining = join(spectator, 'orphan-room');
+  await notice;
+  assert.equal((await joining)['orphan-spectator'].spectator, true);
+  const promotion = event(spectator, 'set-user-as-leader');
+  const reset = event(spectator, 'reset-game-board');
+  const players = playerUpdate(spectator, users => users['orphan-spectator']?.spectator === undefined);
+  leader.disconnect();
+  await promotion;
+  assert.equal(await reset, 'beginner');
+  assert.equal((await players)['orphan-spectator'].leader, true);
+  const another = await connect();
+  await register(another, 'orphan-newcomer');
+  const joinUpdate = join(another, 'orphan-room');
+  assert.equal((await joinUpdate)['orphan-newcomer'].spectator, undefined);
+  another.disconnect();
+  spectator.disconnect();
+});
+
+test('spectators see whether the room round is active or finished', async () => {
+  const leader = await connect();
+  const spectator = await connect();
+  await register(leader, 'status-leader');
+  await register(spectator, 'status-spectator');
+  const created = event(leader, 'room-created-success');
+  leader.emit('room-created', 'status-room');
+  await created;
+  const mines = [...Array.from({ length: 8 }, (_, i) => `${i + 1}|1`), '1|2', '2|2'];
+  const started = playerUpdate(leader, users => users['status-leader']?.mines === 10);
+  leader.emit('game-board-created', 'status-leader', 'status-room', { safe: '0|0', mines });
+  await started;
+  const active = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Missing active room status')), 2000);
+    spectator.once('update-players-in-room', (users, status) => {
+      clearTimeout(timeout);
+      resolve({ users, status });
+    });
+  });
+  spectator.emit('user-joined-room', 'status-room');
+  const current = await active;
+  assert.equal(current.users['status-spectator'].spectator, true);
+  assert.equal(current.status.roundInProgress, true);
+  const finished = new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Missing finished room status')), 2000);
+    const onUpdate = (users, status) => {
+      if (status?.roundInProgress !== false) return;
+      clearTimeout(timeout);
+      spectator.off('update-players-in-room', onUpdate);
+      resolve(status);
+    };
+    spectator.on('update-players-in-room', onUpdate);
+  });
+  leader.emit('game-finished', 'status-leader', 'status-room', false, 10, '4',
+    { correctFlags: 0, safeCellsRevealed: 1 });
+  assert.equal((await finished).roundInProgress, false);
+  leader.disconnect();
+  spectator.disconnect();
+});

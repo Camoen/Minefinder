@@ -21,8 +21,9 @@ function roomList() {
 }
 
 function updatePlayers(room) {
-  socketio.to(room.channel).emit('update-players-in-room', room.users);
   const players = Object.values(room.users).filter(user => !user.spectator);
+  const roundInProgress = room.gameStarted && players.some(user => !user.gameOver);
+  socketio.to(room.channel).emit('update-players-in-room', room.users, { roundInProgress });
   if (!room.gameStarted || !players.length || !players.every(user => user.gameOver)) return;
   const compare = (a, b) => {
     if (a.gameWon !== b.gameWon) return Number(a.gameWon) - Number(b.gameWon);
@@ -36,7 +37,21 @@ function updatePlayers(room) {
   for (const user of players) {
     user.overallWinner = compare(user, best) === 0;
   }
-  socketio.to(room.channel).emit('update-players-in-room', room.users);
+  socketio.to(room.channel).emit('update-players-in-room', room.users, { roundInProgress: false });
+}
+
+function resetRoom(room, sender) {
+  room.gameStarted = false;
+  for (const user of Object.values(room.users)) {
+    const isLeader = user.leader;
+    for (const key of Object.keys(user)) delete user[key];
+    user.leader = isLeader;
+    user.mines = 0;
+  }
+  // Automatic resets include the newly promoted leader; manual resets skip the
+  // leader because their board has already been reset by the click handler.
+  (sender ? sender.to(room.channel) : socketio.to(room.channel)).emit('reset-game-board', room.mode);
+  updatePlayers(room);
 }
 
 function removeFromRoom(socket) {
@@ -49,11 +64,15 @@ function removeFromRoom(socket) {
     roomList();
   } else {
     if (room.leader === socket.username) {
-      room.leader = Object.keys(room.users)[0];
+      room.leader = Object.keys(room.users).find(name => !room.users[name].spectator) || Object.keys(room.users)[0];
       room.users[room.leader].leader = true;
       socketio.to(usernames.get(room.leader)).emit('set-user-as-leader');
     }
-    updatePlayers(room);
+    if (room.gameStarted && Object.values(room.users).every(user => user.spectator)) {
+      resetRoom(room);
+    } else {
+      updatePlayers(room);
+    }
   }
   socket.roomName = null;
   socket.emit('update-room-list', [...rooms.keys()]);
@@ -157,15 +176,7 @@ socketio.on('connection', socket => {
     const room = currentRoom(socket, roomName);
     if (!room || room.leader !== socket.username || !Object.hasOwn(modes, mode)) return;
     room.mode = mode;
-    room.gameStarted = false;
-    for (const user of Object.values(room.users)) {
-      const isLeader = user.leader;
-      for (const key of Object.keys(user)) delete user[key];
-      user.leader = isLeader;
-      user.mines = 0;
-    }
-    socket.to(room.channel).emit('reset-game-board', mode);
-    updatePlayers(room);
+    resetRoom(room, socket);
   });
 
   socket.on('game-cell-flagged', (username, roomName, minesRemaining) => {
