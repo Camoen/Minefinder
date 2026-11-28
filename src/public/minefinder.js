@@ -84,6 +84,7 @@ const vueApp = Vue.createApp({
     socket.on('room-created-success', room => {
         this.roomSelected = room;
         this.errorMessage = '';
+        updateHeaderControls();
     });
 
     socket.on('room-error', message => {
@@ -100,20 +101,25 @@ const vueApp = Vue.createApp({
     socket.on('room-mode', mode => {
         minefield.createNewGame(mode);
         this.gameStarted = false;
+        updateHeaderControls();
     });
 
     socket.on('reset-game-board', (mode) => {
         minefield.createNewGame(mode);
         this.gameStarted = false;
+        this.errorMessage = '';
+        updateHeaderControls();
     });
 
     socket.on('set-user-as-leader', () => {
         this.userIsLeader = true;
+        updateHeaderControls();
     });
 
     socket.on('update-game-board', (minePositions) => {
         minefield.placeMines(minePositions);
         this.gameStarted = true;
+        this.errorMessage = '';
     });
 
     socket.on('update-players-in-room', (playersDict) => {
@@ -124,6 +130,7 @@ const vueApp = Vue.createApp({
             delete this.players[this.username];
         }
         this.userIsLeader = this.players[playerName]?.leader === true;
+        updateHeaderControls();
     });
     },
     methods: {
@@ -144,16 +151,19 @@ const vueApp = Vue.createApp({
         if (this.roomSelected !== null){
             this.leaveRoom();
         }
+        updateHeaderControls();
     },
 
     selectGameMode(mode) {
         this.modeSelected = mode;
+        updateHeaderControls();
         console.log(mode);
     },
 
     selectRoom(room){
         this.roomSelected = room;
         this.errorMessage = '';
+        updateHeaderControls();
         socket.emit('user-joined-room', this.roomSelected, this.username);
         console.log(this.username, 'joined ', this.roomSelected);
     },
@@ -162,6 +172,11 @@ const vueApp = Vue.createApp({
         socket.emit('user-left-room', this.roomSelected, this.username);
         this.userIsLeader = false;
         this.roomSelected = null;
+        this.errorMessage = '';
+        this.gameStarted = false;
+        this.flagMode = false;
+        minefield.createNewGame();
+        updateHeaderControls();
     },
 
     logOut(){
@@ -188,23 +203,28 @@ const vueApp = Vue.createApp({
 const gameDiv = document.querySelector('#game');
 gameDiv.appendChild(app.view);
 
+function updateHeaderControls() {
+    const canControl = vueApp.roomSelected === null || vueApp.userIsLeader;
+    const header = minefield.header;
+    for (const button of [header.beginnerButton, header.intermediateButton,
+                          header.expertButton, header.newGameButton]) {
+        button.visible = canControl;
+    }
+}
+
 // On left click, reveal cells on game board
 app.stage.on('mouseup', function(mouseData) {
-    console.log('X', mouseData.data.global.x, 'Y', mouseData.data.global.y);
+    const { x, y } = mouseData.data.global;
+    const userMayControlGame = vueApp.roomSelected === null || vueApp.userIsLeader;
+    // Guests can see the timer and mine counter, but cannot use header controls.
+    if (!userMayControlGame && y < minefield.headerHeight + minefield.border * 2) return;
     if (vueApp.flagMode && vueApp.gameStarted) {
-        flagAt(mouseData.data.global.x, mouseData.data.global.y);
+        flagAt(x, y);
         return;
     }
-    // User may start or reset a game if (1) they're in individual mode or (2) they're the room leader
-    let userMayControlGame = false;
-    if (vueApp.roomSelected == null || vueApp.userIsLeader == true){
-        userMayControlGame = true;
-    }
-    if (!userMayControlGame && !minefield.gameOver){
-        minefield.header.newGameButtonText.text = ":O";
-    }
     if (userMayControlGame || vueApp.gameStarted){
-        let gameStarted = minefield.routeClick(mouseData.data.global.x, mouseData.data.global.y, userMayControlGame);
+        let gameStarted = minefield.routeClick(x, y, userMayControlGame);
+        updateHeaderControls();
         // If lead player has started the game, emit minefield positions to all players in the room.
         if (gameStarted){
             if (vueApp.roomSelected !== null && !vueApp.gameStarted){

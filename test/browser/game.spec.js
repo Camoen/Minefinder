@@ -146,6 +146,11 @@ test('two browsers join a room, synchronize a game and reset', async ({ browser 
     await login(guest, 'guest-browser');
     await guest.getByRole('button', { name: 'browser-room' }).click();
     await expect(guest.locator('canvas')).toBeVisible();
+    await expect.poll(() => leader.evaluate(() => minefield.header.expertButton.visible)).toBe(true);
+    await expect.poll(() => guest.evaluate(() => minefield.header.expertButton.visible)).toBe(false);
+    expect(await guest.evaluate(() => minefield.header.newGameButton.visible)).toBe(false);
+    await expect(guest.locator('.board-tip')).toHaveCount(0);
+    await expect(leader.locator('.board-tip')).toContainText('Choose a difficulty');
 
     await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
     await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(true);
@@ -156,8 +161,33 @@ test('two browsers join a room, synchronize a game and reset', async ({ browser 
 
     await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
     await expect.poll(() => guest.evaluate(() => minefield.minesPlaced)).toBe(false);
+    expect(await guest.evaluate(() => minefield.header.beginnerButton.visible)).toBe(false);
     expect(leaderErrors).toEqual([]);
     expect(guestErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await guest.close();
+  }
+});
+
+test('promoted guest gains visible difficulty and new game controls', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const guest = await browser.newPage();
+  const errors = [watchErrors(leader), watchErrors(guest)];
+  try {
+    await login(leader, 'promoted-leader');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('promotion-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await login(guest, 'promoted-guest');
+    await guest.getByRole('button', { name: 'promotion-room' }).click();
+    await expect.poll(() => guest.evaluate(() => minefield.header.newGameButton.visible)).toBe(false);
+    await expect(guest.locator('.board-tip')).toHaveCount(0);
+    await leader.getByRole('button', { name: 'Leave Room' }).click();
+    await expect.poll(() => guest.evaluate(() => vueApp.userIsLeader)).toBe(true);
+    expect(await guest.evaluate(() => minefield.header.newGameButton.visible)).toBe(true);
+    expect(await guest.evaluate(() => minefield.header.expertButton.visible)).toBe(true);
+    await expect(guest.locator('.board-tip')).toContainText('Choose a difficulty');
+    expect(errors).toEqual([[], []]);
   } finally {
     await leader.close();
     await guest.close();
@@ -185,9 +215,12 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
 
     await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
     await expect.poll(() => late.evaluate(() => vueApp.playerStatuses['late-player (you)']?.spectator)).toBe(false);
+    await expect(late.locator('p[role="alert"]')).toHaveCount(0);
     await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(false);
     await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
     await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(true);
+    await expect(late.locator('p[role="alert"]')).toHaveCount(0);
+    expect(await late.evaluate(() => minefield.header.newGameButton.visible)).toBe(false);
     expect(leaderErrors).toEqual([]);
     expect(lateErrors).toEqual([]);
   } finally {
@@ -249,6 +282,7 @@ test('scoreboard distinguishes board outcome from best score', async ({ browser 
     expect(statuses['score-guest (you)'].gameWon).toBe('LOST');
     expect(statuses['score-leader'].overallWinner).toBe(true);
     await expect(guest.locator('#roomScoreboard')).toContainText('Best score');
+    await expect(guest.locator('#roomScoreboard')).not.toContainText('undefined');
     expect(leaderErrors).toEqual([]);
     expect(guestErrors).toEqual([]);
   } finally {
@@ -279,6 +313,12 @@ test('two real board losses award best score to more correct flags', async ({ br
     expect(statuses['loss-leader'].gameWon).toBe('LOST');
     expect(statuses['loss-guest (you)'].gameWon).toBe('LOST');
     expect(statuses['loss-leader'].overallWinner).toBe(false);
+    for (const name of ['loss-leader', 'loss-guest (you)']) {
+      expect(statuses[name].correctFlags, `${name} correct flags`).toBeGreaterThanOrEqual(0);
+      expect(statuses[name].safeCellsRevealed, `${name} safe cells`).toBeGreaterThanOrEqual(0);
+      const row = guest.locator('.score-row').filter({ has: guest.locator('.score-name', { hasText: name }) });
+      await expect(row).toContainText(/\d+ correct flags · \d+ safe cells/);
+    }
     const score = guest.locator('#roomScoreboard');
     await expect(score).toContainText('1 correct flags');
     await expect(score).toContainText('safe cells');
@@ -289,6 +329,19 @@ test('two real board losses award best score to more correct flags', async ({ br
     await leader.close();
     await guest.close();
   }
+});
+
+test('missing legacy progress displays an explanation instead of blank numbers', async ({ page }) => {
+  await login(page, 'old-score-client');
+  await page.getByRole('textbox', { name: 'Room Name' }).fill('old-score-room');
+  await page.getByRole('button', { name: 'Create Room' }).click();
+  await expect(page.locator('#roomScoreboard')).toContainText('old-score-client');
+  await page.evaluate(() => {
+    vueApp.players = { 'old-score-client (you)': { leader: true, gameOver: true, gameWon: false, mines: 2, time: 5 } };
+  });
+  const score = page.locator('#roomScoreboard');
+  await expect(score).toContainText('Progress unavailable for this round');
+  await expect(score).not.toContainText('undefined correct flags');
 });
 
 test('desktop multiplayer keeps the scoreboard beside the board with readable results', async ({ page }) => {

@@ -91,7 +91,7 @@
                 <v-btn v-if="roomSelected !== null" variant="tonal" @click="leaveRoom()">Leave Room</v-btn>
               </div>
               <div class="board-scroll"><div id="game"></div></div>
-              <p class="board-tip">Choose a difficulty or New Game above the board.</p>
+              <p v-if="roomSelected === null || userIsLeader" class="board-tip">Choose a difficulty or New Game above the board.</p>
             </div>
             <section id="roomScoreboard" v-show="roomSelected !== null" aria-label="Scores">
               <h2>Scores</h2>
@@ -102,7 +102,8 @@
                 <template v-else-if="value.gameOver">
                   <span class="score-result" :class="value.gameWon === 'WON' ? 'result-win' : 'result-loss'">{{value.gameWon}}</span>
                   <strong v-if="value.overallWinner" class="best-score">Best score 🏆</strong>
-                  <div>{{value.correctFlags}} correct flags · {{value.safeCellsRevealed}} safe cells</div>
+                  <div v-if="Number.isInteger(value.correctFlags) && Number.isInteger(value.safeCellsRevealed)">{{value.correctFlags}} correct flags · {{value.safeCellsRevealed}} safe cells</div>
+                  <div v-else class="progress-unavailable">Progress unavailable for this round. Restart the server for scoring updates.</div>
                   <div>{{value.time}} seconds</div>
                 </template>
                 <div v-else>{{value.mines}} mines remaining</div>
