@@ -17,7 +17,7 @@ class Cell {
             this.square.tint = 0x880808;
         });
         this.square.on('mouseleave', () => {
-            this.square.tint = 0xFFFFFF;
+            this.square.tint = this.color;
         });
 
         this.textStyle = new PIXI.TextStyle({
@@ -26,22 +26,26 @@ class Cell {
         });
         this.cellText = new PIXI.Text("", this.textStyle);
         this.cellText.anchor.set(0.5, 0.5);
-        this.cellText.x = this.square.width/2;
-        this.cellText.y = this.square.height/2;
+        this.cellText.x = this.xCoord + this.cellSize/2;
+        this.cellText.y = this.yCoord + this.cellSize/2;
 
         this.container.addChild(this.square);
-        this.square.addChild(this.cellText);
+        // Keep number colors independent of the square's background tint.
+        this.container.addChild(this.cellText);
     }
 
     drawCell(){
         let square = this.square;
-        square.clear();
-        square.x = this.xCoord;
-        square.y = this.yCoord;
-        square.beginFill(this.color)
-            .lineStyle(1, 0x111111, 0.35)
-            .drawRect(0, 0, this.cellSize, this.cellSize)
-            .endFill();
+        if (!this.drawn) {
+            square.x = this.xCoord;
+            square.y = this.yCoord;
+            square.beginFill(0xFFFFFF)
+                .lineStyle(1, 0x111111, 0.35)
+                .drawRect(0, 0, this.cellSize, this.cellSize)
+                .endFill();
+            this.drawn = true;
+        }
+        square.tint = this.color;
 
     }
 
@@ -367,9 +371,6 @@ class Minefield {
      * Initializes the game board (this.board), which maps coordinates to Cell objects:
      * this.board = {'0|0': Cell(), '15|15': Cell(), ...}
      *
-     * @param {Number} boardWidth   Number of cells along x-axis of game board
-     * @param {Number} boardHeight  Number of cells along y-axis of game board
-     * @param {Number} cellSize     Height and Width of one cell
      */
     createBoard() {
         if (this.boardContainer) {
@@ -491,30 +492,21 @@ class Minefield {
      * @returns
      */
     createMines(xCoord, yCoord){
-        let placedMines = 0;
         let cellKeys = Array.from(this.board.keys());
         // Track mine positions to export to other players in the same room.
         this.minePositions = {};
-        // Handle edge case where all cells are mines
-        if (this.mines == cellKeys.length){
-            for (const cellKey of cellKeys){
-                this.board.get(cellKey).value = "M";
-            }
-        } else {
-            let safePosition = this.getCellKey(xCoord, yCoord);
-            this.minePositions["safe"] = safePosition;
-            this.minePositions["mines"] = [];
-            cellKeys.splice(cellKeys.indexOf(safePosition), 1);
-            while (placedMines < this.mines){
-                let cellKeyIndex = Math.floor(Math.random() * cellKeys.length);
-                let cellKey = cellKeys[cellKeyIndex];
-                this.board.get(cellKey).value = "M";
-                this.minePositions["mines"].push(cellKey);
-                cellKeys.splice(cellKeyIndex, 1);
-                placedMines += 1;
-            }
+        const safePosition = this.getCellKey(xCoord, yCoord);
+        this.minePositions.safe = safePosition;
+        this.minePositions.mines = [];
+        cellKeys.splice(cellKeys.indexOf(safePosition), 1);
+        for (let i = 0; i < this.mines; i++) {
+            const index = i + Math.floor(Math.random() * (cellKeys.length - i));
+            [cellKeys[i], cellKeys[index]] = [cellKeys[index], cellKeys[i]];
+            const key = cellKeys[i];
+            this.board.get(key).value = "M";
+            this.minePositions.mines.push(key);
         }
-        this.header.mineTracker.updateRemainingMines(placedMines);
+        this.header.mineTracker.updateRemainingMines(this.mines);
     }
 
     /**
@@ -537,14 +529,7 @@ class Minefield {
         this.revealCells(this.board.get(minePositions["safe"]));
     }
 
-    /**
-     * Traverse the board and recursively reveal all adjacent cells that are blank.
-     * Starts at a position specified by coordinates.
-     *
-     * @param {Number} xCoord
-     * @param {Number} yCoord
-     * @returns
-     */
+    /** Reveal the clicked cell and any connected blank region. */
     revealCellsFromCoordinates(xCoord, yCoord){
         if (this.gameOver){
             return;
@@ -553,8 +538,6 @@ class Minefield {
         if (!cell || cell.flagged || cell.revealed){
             return;
         }
-        // Could refactor to generate mines when board is created. Then, if first click
-        // happens to be a mine, move the mine to some arbitrary empty cell (if available)
         if (!this.minesPlaced){
             this.createMines(xCoord, yCoord);
             this.minesPlaced = true;
@@ -566,13 +549,7 @@ class Minefield {
         this.revealCells(cell);
     }
 
-    /**
-     * Traverse the board and recursively reveal all adjacent cells that are blank.
-     * Starts from a specified cell.
-     *
-     * @param {*} cell
-     * @returns
-     */
+    /** Reveal connected blank cells and their numbered boundary without recursion. */
     revealCells(cell){
         // If the cell is flagged or already revealed, do nothing
         if (cell.flagged || !(cell.value == "E" || cell.value == "M")) {
@@ -585,55 +562,38 @@ class Minefield {
             return;
         }
 
-        let directions = [[-1, -1], [-1, 0], [-1, 1],
-                          [ 0, -1], [ 0, 1],
-                          [ 1, -1], [ 1, 0], [ 1, 1]];
-
-
-        // Use an arrow function to retain the 'this' value of the current context
-        const traversalHelper = (cellKey) => {
-            let coords = cellKey.split("|");
-            let xCoord = Number(coords[0]);
-            let yCoord = Number(coords[1]);
-            let cell = this.board.get(cellKey);
-            // Check that the cell isn't flagged or already revealed
-            if (cell.flagged || cell.value != "E"){
-                return;
-            }
-            // Calculate number of adjacent mines
+        const queue = [cell];
+        const queued = new Set([cell.cellKey]);
+        for (let index = 0; index < queue.length; index++) {
+            const current = queue[index];
+            if (current.flagged || current.value !== "E") continue;
+            const x = current.xCoord / this.cellSize;
+            const y = current.yCoord / this.cellSize;
             let adjacentMines = 0;
-            for (const direction of directions){
-                let i = direction[0] + xCoord;
-                let j = direction[1] + yCoord;
-                // Check adjacent cells only if they're not out of bounds
-                if ((0 <= i) && (i < this.width) &&
-                    (0 <= j) && (j < this.height) &&
-                    this.board.get(this.getCellKeyString(i, j)).value == "M"){
-                    adjacentMines += 1;
+            const neighbors = [];
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    if (dx === 0 && dy === 0) continue;
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (nx < 0 || nx >= this.width || ny < 0 || ny >= this.height) continue;
+                    const neighbor = this.board.get(this.getCellKeyString(nx, ny));
+                    if (neighbor.value === "M") adjacentMines++;
+                    else neighbors.push(neighbor);
                 }
             }
-            // Set the revealed cell's new value
-            if (adjacentMines == 0){
-                cell.updateCell("B");
-                for (const direction of directions){
-                    let i = direction[0] + xCoord;
-                    let j = direction[1] + yCoord;
-                    // Only travel to cells that aren't out of bounds
-                    if ((0 <= i) && (i < this.width) &&
-                        (0 <= j) && (j < this.height)){
-                        traversalHelper(this.getCellKeyString(i, j));
+            current.updateCell(adjacentMines ? String(adjacentMines) : "B");
+            this.cellsRemaining--;
+            if (!adjacentMines) {
+                for (const neighbor of neighbors) {
+                    if (!neighbor.flagged && neighbor.value === "E" && !queued.has(neighbor.cellKey)) {
+                        queued.add(neighbor.cellKey);
+                        queue.push(neighbor);
                     }
                 }
-            } else {
-                cell.updateCell(adjacentMines.toString());
-            }
-            this.cellsRemaining -= 1;
-            if (this.cellsRemaining == 0){
-                this.endGame(true);
             }
         }
-
-        traversalHelper(cell.cellKey);
+        if (this.cellsRemaining === 0) this.endGame(true);
     }
 
     /**

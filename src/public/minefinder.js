@@ -71,7 +71,6 @@ const vueApp = Vue.createApp({
 
     created() {
     socket.on('update-room-list', (rooms) => {
-        console.log("this has been called with ", rooms);
         this.roomList = rooms;
     });
 
@@ -161,7 +160,6 @@ const vueApp = Vue.createApp({
     selectGameMode(mode) {
         this.modeSelected = mode;
         updateHeaderControls();
-        console.log(mode);
     },
 
     selectRoom(room){
@@ -169,7 +167,6 @@ const vueApp = Vue.createApp({
         this.errorMessage = '';
         updateHeaderControls();
         socket.emit('user-joined-room', this.roomSelected, this.username);
-        console.log(this.username, 'joined ', this.roomSelected);
     },
 
     leaveRoom(){
@@ -199,11 +196,6 @@ const vueApp = Vue.createApp({
 }).use(vuetify).mount('#app');
 
 
-
-// Example of how to override tint for a particular cell
-// minefield.board.get(minefield.getCellKey(border + cellSize - 1, border + cellSize - 1)).square.on('mouseenter', function() {
-//     this.tint = 0x00FF00;
-// });
 
 // Append game container to page and handle game logic
 const gameDiv = document.querySelector('#game');
@@ -275,11 +267,5 @@ app.stage.on('rightdown', function(mouseData) {
 
 // Prevent context menu on right click
 app.view.addEventListener('contextmenu', (e) => {
-    console.log("contextmenu", e)
     e.preventDefault();
-});
-
-// Example of how to use socket from minefinder.js (note that 'socket' var is already defined in index.html)
-socket.on('update-room-list', (rooms) => {
-    console.log("[socket log from minefinder.js] this has been called with ", rooms);
 });

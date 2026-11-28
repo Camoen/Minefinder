@@ -93,6 +93,105 @@ test('repeated flagging does not accumulate hover listeners', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('expert blank cascade stays responsive, reveals each safe cell once, and preserves flag colors', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  const result = await page.evaluate(() => {
+    minefield.createNewGame('expert');
+    const cells = [...minefield.board.values()];
+    for (const cell of cells.slice(-99)) cell.value = 'M';
+    minefield.minesPlaced = true;
+    const first = minefield.board.get('0|0');
+    const start = performance.now();
+    minefield.revealCells(first);
+    const duration = performance.now() - start;
+    const afterCascade = cells.filter(cell => cell.revealed).length;
+    const flag = cells.find(cell => cell.value === 'M');
+    minefield.flagCell(flag.xCoord + minefield.boardContainer.x + 1,
+      flag.yCoord + minefield.boardContainer.y + 1);
+    const flaggedColor = flag.square.tint;
+    for (const cell of cells) {
+      if (cell.value === 'E') minefield.revealCells(cell);
+    }
+    return {
+      duration, afterCascade, remaining: minefield.cellsRemaining,
+      revealed: cells.filter(cell => cell.revealed && cell.value !== 'M').length,
+      gameOver: minefield.gameOver, gameWon: minefield.gameWon,
+      result: minefield.result, flaggedColor
+    };
+  });
+  expect(result.afterCascade).toBeGreaterThan(300);
+  expect(result.duration).toBeLessThan(1000);
+  expect(result.remaining).toBe(0);
+  expect(result.revealed).toBe(381);
+  expect(result.gameOver).toBe(true);
+  expect(result.gameWon).toBe(true);
+  expect(result.result.safeCellsRevealed).toBe(381);
+  expect(result.flaggedColor).toBe(0xFFFF00);
+  expect(errors).toEqual([]);
+});
+
+test('blank reveal respects flags and mine-adjacent numbers on a fixed board', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  const state = await page.evaluate(() => {
+    minefield.createNewGame('beginner');
+    const mines = ['0|0', '2|0', '0|2', '2|2', '6|0', '7|0', '8|0', '6|1', '7|1', '8|1'];
+    for (const key of mines) minefield.board.get(key).value = 'M';
+    minefield.minesPlaced = true;
+    const flagged = minefield.board.get('4|4');
+    minefield.flagCell(flagged.xCoord + minefield.boardContainer.x + 1,
+      flagged.yCoord + minefield.boardContainer.y + 1);
+    minefield.revealCells(minefield.board.get('1|1'));
+    const center = minefield.board.get('1|1');
+    const boundary = minefield.board.get('3|3');
+    const blank = minefield.board.get('5|5');
+    minefield.revealCells(blank);
+    for (const cell of minefield.board.values()) {
+      if (cell.value === 'E' && !cell.flagged) minefield.revealCells(cell);
+    }
+    return {
+      center: center.value, centerText: center.cellText.text,
+      boundary: boundary.value, blank: blank.value,
+      flagged: flagged.flagged, flaggedRevealed: flagged.revealed,
+      remaining: minefield.cellsRemaining,
+      revealed: [...minefield.board.values()].filter(cell => cell.revealed).length
+    };
+  });
+  expect(state.center).toBe('4');
+  expect(state.centerText).toBe('4');
+  expect(state.boundary).toBe('1');
+  expect(state.blank).toBe('B');
+  expect(state.flagged).toBe(true);
+  expect(state.flaggedRevealed).toBe(false);
+  expect(state.revealed).toBe(70);
+  expect(state.remaining).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('mine sampling produces unique mines and keeps the first expert click safe', async ({ page }) => {
+  const errors = watchErrors(page);
+  await loadGame(page);
+  const samples = await page.evaluate(() => {
+    minefield.createNewGame('expert');
+    const x = minefield.boardContainer.x + 1;
+    const y = minefield.boardContainer.y + 1;
+    const results = [];
+    for (let attempt = 0; attempt < 25; attempt++) {
+      for (const cell of minefield.board.values()) cell.value = 'E';
+      minefield.createMines(x, y);
+      const { safe, mines } = minefield.minePositions;
+      results.push({ safe, count: mines.length, unique: new Set(mines).size,
+        safeIsMine: mines.includes(safe), actual: [...minefield.board.values()].filter(cell => cell.value === 'M').length });
+    }
+    return results;
+  });
+  for (const sample of samples) {
+    expect(sample).toEqual({ safe: '0|0', count: 99, unique: 99, safeIsMine: false, actual: 99 });
+  }
+  expect(errors).toEqual([]);
+});
+
 async function login(page, username) {
   await loadGame(page);
   await page.getByRole('button', { name: 'Multiplayer' }).click();
