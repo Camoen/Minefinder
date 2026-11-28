@@ -78,3 +78,35 @@ test('two browsers join a room, synchronize a game and reset', async ({ browser 
     await guest.close();
   }
 });
+
+test('late joiner waits for the next round, then plays after reset', async ({ browser }) => {
+  const leader = await browser.newPage();
+  const late = await browser.newPage();
+  const leaderErrors = watchErrors(leader);
+  const lateErrors = watchErrors(late);
+  try {
+    await login(leader, 'early-player');
+    await leader.getByLabel('Room Name').fill('late-room');
+    await leader.getByRole('button', { name: 'Create Room' }).click();
+    await expect(leader.locator('canvas')).toBeVisible();
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => leader.evaluate(() => minefield.minesPlaced)).toBe(true);
+
+    await login(late, 'late-player');
+    await late.getByRole('button', { name: 'late-room' }).click();
+    await expect(late.getByRole('alert')).toContainText('Wait for the leader');
+    await expect(late.locator('#roomScoreboard')).toContainText('waiting for next round');
+    await expect.poll(() => late.evaluate(() => vueApp.gameStarted)).toBe(false);
+
+    await leader.locator('canvas').click({ position: { x: 180, y: 65 } });
+    await expect.poll(() => late.evaluate(() => vueApp.playerStatuses['late-player (you)']?.spectator)).toBe(false);
+    await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(false);
+    await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
+    await expect.poll(() => late.evaluate(() => minefield.minesPlaced)).toBe(true);
+    expect(leaderErrors).toEqual([]);
+    expect(lateErrors).toEqual([]);
+  } finally {
+    await leader.close();
+    await late.close();
+  }
+});
