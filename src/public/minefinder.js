@@ -8,27 +8,11 @@ let minefield = new Minefield(app, cellSize, border);
 
 // Set up Vue app and handle app logic
 const socket = io();
-const vuetify = new Vuetify({
-  theme: {
-    options: {
-      customProperties: true,
-    },
-    themes: {
-      light: {
-        background: '#5f9ea0',
-      },
-      dark: {
-        background: '#777777',
-      },
-    },
-      dark: false,
-  },
+const vuetify = Vuetify.createVuetify({
+    theme: { themes: { light: { colors: { background: '#5f9ea0' } } } }
 });
-const vueApp = new Vue({
-    el: '#app',
-    vuetify: vuetify,
-
-    data: {
+const vueApp = Vue.createApp({
+    data() { return {
     gameModes: ["Individual", "Multiplayer"],
     gameStarted: false,
     loggedIn: false,
@@ -42,7 +26,7 @@ const vueApp = new Vue({
     username: null,
     usernameForm: false,
     errorMessage: ''
-    },
+    }; },
 
     computed: {
         /**
@@ -188,7 +172,7 @@ const vueApp = new Vue({
         return !(this.roomList.includes(this.roomName));
     }
     }
-});
+}).use(vuetify).mount('#app');
 
 
 

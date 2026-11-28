@@ -3,7 +3,7 @@
   <head>
     <link rel="icon" type="image/x-icon" href="/images/favicon.ico">
     <link href="https://cdn.jsdelivr.net/npm/@mdi/font@6.9.96/css/materialdesignicons.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/vuetify@2.7.2/dist/vuetify.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/vuetify@3.13.8/dist/vuetify.min.css" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
     <script src="https://pixijs.download/v7.4.2/pixi.min.js"></script>
   </head>
@@ -12,10 +12,10 @@
       <v-app>
         <p v-if="errorMessage" role="alert" style="text-align:center;color:#a00000">{{errorMessage}}</p>
         <div class="flex-container">
-          <div id="roomSelection" v-show="modeSelected === this.gameModes[1] && roomSelected === null">
+          <div id="roomSelection" v-show="modeSelected === gameModes[1] && roomSelected === null">
             <div v-if="loggedIn" v-cloak>
               <h3 style="text-align:center">Hello, {{username}}!<br>Select or Create a Room<br></h3>
-              <v-btn raised class="no-uppercase" v-for="room in roomList" :key="room.id" @click="selectRoom(room)">{{room}}</v-btn>
+              <v-btn class="no-uppercase" v-for="room in roomList" :key="room" @click="selectRoom(room)">{{room}}</v-btn>
               <v-form v-model="roomNameForm" @submit.prevent="createRoom">
                 <v-text-field
                   label="Room Name"
@@ -64,7 +64,7 @@
               </v-form>
             </div>
           </div>
-          <div id="gameContainer" v-show="modeSelected === this.gameModes[0] || roomSelected !== null">
+          <div id="gameContainer" v-show="modeSelected === gameModes[0] || roomSelected !== null">
             <div id="game"></div>
             <v-btn
               block
@@ -97,19 +97,19 @@
             <br>
             <div v-if="modeSelected !== null" v-cloak>
               <h3>{{modeSelected}}</h3>
-              <v-btn raised @click="deselectGameMode()">Back to Menu</v-btn>
+              <v-btn @click="deselectGameMode()">Back to Menu</v-btn>
             </div>
             <div v-else v-cloak>
               <h3 style="text-align:center">Select Mode</h3>
-              <v-btn raised v-for="mode in gameModes" :key="mode.id" @click="selectGameMode(mode)">{{mode}}</v-btn>
+              <v-btn v-for="mode in gameModes" :key="mode" @click="selectGameMode(mode)">{{mode}}</v-btn>
             </div>
           </div>
         </div>
       </v-app>
     </div>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/vuetify@2.7.2/dist/vuetify.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.46/dist/vue.global.prod.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vuetify@3.13.8/dist/vuetify.min.js"></script>
     <script src="./minefinderObjects.js"></script>
     <script src="./minefinder.js"></script>
   </body>

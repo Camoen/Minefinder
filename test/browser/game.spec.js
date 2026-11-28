@@ -13,6 +13,8 @@ async function loadGame(page) {
   await page.goto('/');
   await expect(page.locator('canvas')).toBeAttached();
   await expect(page.getByRole('button', { name: 'Individual' })).toBeVisible();
+  expect(await page.evaluate(() => Vue.version)).toMatch(/^3\./);
+  expect(await page.evaluate(() => typeof Vuetify.createVuetify)).toBe('function');
 }
 
 test('single-player canvas renders, reveals cells, flags and resets without errors', async ({ page }) => {
@@ -94,7 +96,7 @@ test('repeated flagging does not accumulate hover listeners', async ({ page }) =
 async function login(page, username) {
   await loadGame(page);
   await page.getByRole('button', { name: 'Multiplayer' }).click();
-  await page.getByLabel('Username').fill(username);
+  await page.getByRole('textbox', { name: 'Username' }).fill(username);
   await page.getByRole('button', { name: 'Select Username' }).click();
   await expect(page.getByText(`Hello, ${username}!`)).toBeVisible();
 }
@@ -107,19 +109,19 @@ test('duplicate usernames and room names do not enter an unauthorized game', asy
     await login(first, 'taken-name');
     await loadGame(second);
     await second.getByRole('button', { name: 'Multiplayer' }).click();
-    await second.getByLabel('Username').fill('taken-name');
+    await second.getByRole('textbox', { name: 'Username' }).fill('taken-name');
     await second.getByRole('button', { name: 'Select Username' }).click();
-    await expect(second.getByRole('alert')).toContainText('unique username');
+    await expect(second.locator('p[role="alert"]')).toContainText('unique username');
     await expect(second.getByRole('textbox', { name: 'Username' })).toBeVisible();
     await second.getByRole('textbox', { name: 'Username' }).fill('new-name');
     await second.getByRole('button', { name: 'Select Username' }).click();
     await expect(second.getByText('Hello, new-name!')).toBeVisible();
 
-    await first.getByLabel('Room Name').fill('taken-room');
+    await first.getByRole('textbox', { name: 'Room Name' }).fill('taken-room');
     await first.getByRole('button', { name: 'Create Room' }).click();
     await expect(first.locator('canvas')).toBeVisible();
     await expect(second.getByRole('button', { name: 'taken-room' })).toBeVisible();
-    await second.getByLabel('Room Name').fill('taken-room');
+    await second.getByRole('textbox', { name: 'Room Name' }).fill('taken-room');
     await expect(second.getByRole('button', { name: 'Create Room' })).toBeDisabled();
     await second.getByRole('textbox', { name: 'Room Name' }).fill('available-room');
     await second.getByRole('button', { name: 'Create Room' }).click();
@@ -138,7 +140,7 @@ test('two browsers join a room, synchronize a game and reset', async ({ browser 
   const guestErrors = watchErrors(guest);
   try {
     await login(leader, 'leader-browser');
-    await leader.getByLabel('Room Name').fill('browser-room');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('browser-room');
     await leader.getByRole('button', { name: 'Create Room' }).click();
     await expect(leader.locator('canvas')).toBeVisible();
     await login(guest, 'guest-browser');
@@ -169,7 +171,7 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
   const lateErrors = watchErrors(late);
   try {
     await login(leader, 'early-player');
-    await leader.getByLabel('Room Name').fill('late-room');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('late-room');
     await leader.getByRole('button', { name: 'Create Room' }).click();
     await expect(leader.locator('canvas')).toBeVisible();
     await leader.locator('canvas').click({ position: { x: 25, y: 125 } });
@@ -177,7 +179,7 @@ test('late joiner waits for the next round, then plays after reset', async ({ br
 
     await login(late, 'late-player');
     await late.getByRole('button', { name: 'late-room' }).click();
-    await expect(late.getByRole('alert')).toContainText('Wait for the leader');
+    await expect(late.locator('p[role="alert"]')).toContainText('Wait for the leader');
     await expect(late.locator('#roomScoreboard')).toContainText('waiting for next round');
     await expect.poll(() => late.evaluate(() => vueApp.gameStarted)).toBe(false);
 
@@ -201,7 +203,7 @@ test('joining between difficulty selection and first click uses the room mode', 
   const guestErrors = watchErrors(guest);
   try {
     await login(leader, 'mode-leader');
-    await leader.getByLabel('Room Name').fill('mode-room');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('mode-room');
     await leader.getByRole('button', { name: 'Create Room' }).click();
     await expect(leader.locator('canvas')).toBeVisible();
     await leader.locator('canvas').click({ position: { x: 180, y: 15 } });
@@ -230,7 +232,7 @@ test('scoreboard distinguishes board outcome from best score', async ({ browser 
   const guestErrors = watchErrors(guest);
   try {
     await login(leader, 'score-leader');
-    await leader.getByLabel('Room Name').fill('score-room');
+    await leader.getByRole('textbox', { name: 'Room Name' }).fill('score-room');
     await leader.getByRole('button', { name: 'Create Room' }).click();
     await login(guest, 'score-guest');
     await guest.getByRole('button', { name: 'score-room' }).click();
